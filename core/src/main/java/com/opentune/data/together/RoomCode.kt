@@ -33,7 +33,7 @@ class RoomCode private constructor(val raw: String) {
     /** The plain text of a [seal]ed message, or null if it isn't one of this room's. */
     fun open(sealed: String): String? = gcmOpen(key, tag, sealed)
 
-    /** A link that opens the room in OpenTune. */
+    /** A link that opens the room in Mixtape. */
     val appLink: String get() = "opentune://together/$raw"
     val link: String get() = "https://justshivv.github.io/Opentune/together/#code=$raw"
 

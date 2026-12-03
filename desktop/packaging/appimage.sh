@@ -13,23 +13,23 @@ here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-appdir="$work/OpenTune.AppDir"
+appdir="$work/Mixtape.AppDir"
 mkdir -p "$appdir"
 cp -a "$app" "$appdir/opentune"
 
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
-exec "$here/opentune/bin/OpenTune" "$@"
+exec "$here/opentune/bin/Mixtape" "$@"
 EOF
 chmod +x "$appdir/AppRun"
 
 cat > "$appdir/opentune.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
-Name=OpenTune
+Name=Mixtape
 Comment=A music player for YouTube Music
-Exec=OpenTune
+Exec=Mixtape
 Icon=opentune
 Categories=AudioVideo;Audio;Player;
 Terminal=false

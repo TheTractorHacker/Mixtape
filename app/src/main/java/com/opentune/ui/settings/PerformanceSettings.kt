@@ -74,7 +74,7 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
             AppSettings.updateUi { it.copy(highRefreshRate = v) }
             if (v && !unrestricted) { askedThisRun = true; askBattery = true }
         },
-        summary = if (ui.highRefreshRate) com.opentune.i18n.Tr.f("{0} Hz requested. Android may lower it when needed.", chosen) else "Runs the screen at a faster rate while OpenTune is open, for smoother scrolling",
+        summary = if (ui.highRefreshRate) com.opentune.i18n.Tr.f("{0} Hz requested. Android may lower it when needed.", chosen) else "Runs the screen at a faster rate while Mixtape is open, for smoother scrolling",
         icon = Icons.Rounded.Speed,
     )
     if (ui.highRefreshRate && rates.size > 1) {
@@ -92,7 +92,7 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
         RowDivider()
         SettingRow(
             "Allow unrestricted battery use",
-            summary = "Keeps Android from slowing OpenTune down to save power",
+            summary = "Keeps Android from slowing Mixtape down to save power",
             icon = Icons.Rounded.BatteryChargingFull,
             onClick = { requestUnrestricted(context) },
         )
@@ -106,7 +106,7 @@ internal fun HighPerformanceRows(ui: InterfaceSettings) {
             text = {
                 Text(
                     "Android slows down apps it saves battery on, so frames drop and the first scrolls stutter. " +
-                        "Unrestricted use lets OpenTune keep the faster refresh rate. You can change this later in Android's settings.",
+                        "Unrestricted use lets Mixtape keep the faster refresh rate. You can change this later in Android's settings.",
                     modifier = Modifier.padding(top = 4.dp),
                 )
             },

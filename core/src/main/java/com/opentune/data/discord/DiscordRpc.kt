@@ -33,7 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * "Playing on OpenTune" on the listener's Discord profile, from the phone.
+ * "Playing on Mixtape" on the listener's Discord profile, from the phone.
  *
  * A phone has no Discord app socket to talk to, as the desktop does, and
  * Discord offers no API for another app to set someone's status. So, as on
@@ -67,7 +67,7 @@ object DiscordRpc {
     private const val GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
     private const val API = "https://discord.com/api/v10"
     private const val PROJECT_URL = "https://github.com/justshivv/Opentune"
-    private const val APP_NAME = "OpenTune"
+    private const val APP_NAME = "Mixtape"
     private const val LABEL_MAX = 32
     private const val TEXT_MAX = 128
     private const val MIN_RETRY_MS = 1_000L
@@ -89,7 +89,7 @@ object DiscordRpc {
     private val _problem = MutableStateFlow<String?>(null)
     val problem: StateFlow<String?> = _problem.asStateFlow()
 
-    /** OpenTune's own Discord application, from the build; empty in a build without one. */
+    /** Mixtape's own Discord application, from the build; empty in a build without one. */
     private val applicationId: String get() = com.opentune.core.BuildConfig.DISCORD_APP_ID.takeIf { it.matches(APP_ID) }.orEmpty()
 
     fun init(context: Context) {
@@ -223,7 +223,7 @@ object DiscordRpc {
         val image = art?.let { externalAsset(token, it) ?: it }
         val activity = JSONObject()
             // A type-2 (Listening) activity, the way BitChord shows it: Discord heads
-            // the card "Listening to OpenTune", draws the song's progress as a bar
+            // the card "Listening to Mixtape", draws the song's progress as a bar
             // from the timestamps, and puts details over state under the artwork.
             .put("name", APP_NAME)
             .put("type", 2)
@@ -241,7 +241,7 @@ object DiscordRpc {
         }
         if (com.opentune.data.isYouTubeId(now.videoId)) {
             activity.put("details_url", watch)
-            activity.put("buttons", JSONArray().put(fit("Listen on YouTube Music", LABEL_MAX)).put(fit("Get OpenTune", LABEL_MAX)))
+            activity.put("buttons", JSONArray().put(fit("Listen on YouTube Music", LABEL_MAX)).put(fit("Get Mixtape", LABEL_MAX)))
             activity.put("metadata", JSONObject().put("button_urls", JSONArray().put(watch).put(PROJECT_URL)))
         }
         applicationId.takeIf { it.isNotEmpty() }?.let { activity.put("application_id", it) }

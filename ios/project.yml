@@ -2,7 +2,7 @@
 # in this folder) so no .xcodeproj is kept in git. CI does the same.
 name: OpenTune
 options:
-  bundleIdPrefix: com.opentune
+  bundleIdPrefix: app.mixtape
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -25,8 +25,8 @@ targets:
       - package: OpenTuneCore
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios
-        PRODUCT_NAME: OpenTune
+        PRODUCT_BUNDLE_IDENTIFIER: app.mixtape
+        PRODUCT_NAME: Mixtape
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -37,7 +37,7 @@ targets:
     info:
       path: OpenTune/Info.plist
       properties:
-        CFBundleDisplayName: OpenTune
+        CFBundleDisplayName: Mixtape
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

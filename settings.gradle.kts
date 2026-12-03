@@ -15,9 +15,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OpenTune"
+rootProject.name = "Mixtape"
 include(":app")
 include(":core")
-include(":wear")
-include(":tv")
 include(":desktop")

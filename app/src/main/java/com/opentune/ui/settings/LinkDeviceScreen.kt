@@ -75,7 +75,7 @@ import com.opentune.ui.components.SheetButton
 import com.opentune.ui.components.SheetTone
 import com.opentune.ui.components.rememberHaptics
 
-/** The other screens OpenTune can reach from this one. */
+/** The other screens Mixtape can reach from this one. */
 internal enum class LinkTarget(val label: String, val icon: ImageVector) {
     TV("TV", Icons.Rounded.Tv),
     COMPUTER("Computer", Icons.Rounded.Laptop),
@@ -103,13 +103,13 @@ fun LinkDeviceScreen(
     var casting by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     // The TV's code read here goes the same way as one scanned with the phone's camera app:
-    // a sign-in code asks to approve, any other OpenTune link opens.
+    // a sign-in code asks to approve, any other Mixtape link opens.
     if (scanning) com.opentune.ui.account.QrScannerDialog(onDismiss = { scanning = false }) { text ->
         scanning = false
         val view = Intent(Intent.ACTION_VIEW, text.toUri())
         if (!com.opentune.ui.account.PairingLinks.receive(view)) {
             if (com.opentune.ui.Links.parse(text) != null || text.startsWith("opentune://")) com.opentune.ui.Links.receive(view)
-            else Pills.error("That isn't an OpenTune code", context)
+            else Pills.error("That isn't an Mixtape code", context)
         }
     }
     val signedIn by AccountStore.signedIn.collectAsState()
@@ -133,7 +133,7 @@ fun LinkDeviceScreen(
         item { PageHeader("Link a device", onBack = onBack) }
         item {
             Text(
-                "Sign in your TV, open OpenTune on a computer, play on a speaker or listen with a friend.",
+                "Sign in your TV, open Mixtape on a computer, play on a speaker or listen with a friend.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
@@ -180,7 +180,7 @@ fun LinkDeviceScreen(
                             "Send what's playing to a Chromecast, a Google speaker or a TV that plays over the network.",
                         ) {
                             Step(1, "Join the same Wi-Fi", "The speaker or TV and this phone need to be on the same network.")
-                            Step(2, "Pick it from the list", "OpenTune looks for devices nearby. The phone stays the remote.", last = true) {
+                            Step(2, "Pick it from the list", "Mixtape looks for devices nearby. The phone stays the remote.", last = true) {
                                 Buttons({ SheetButton("Find devices", onClick = { casting = true }, icon = Icons.Rounded.Cast, tone = SheetTone.Primary) })
                             }
                         }
@@ -189,7 +189,7 @@ fun LinkDeviceScreen(
                             "Listen to the same song at the same moment on two phones, wherever each of you is, and chat or talk as it plays.",
                         ) {
                             Step(1, "Start a room", "You get a code and a link to send.")
-                            Step(2, "Your friend joins", "They open the link, or type the code in OpenTune.", last = true) {
+                            Step(2, "Your friend joins", "They open the link, or type the code in Mixtape.", last = true) {
                                 Buttons({ SheetButton("Listen together", onClick = onTogether, icon = Icons.Rounded.Groups, tone = SheetTone.Primary) })
                             }
                         }
@@ -219,18 +219,18 @@ private fun TvSteps(
     share: (String) -> Unit,
     onRemote: () -> Unit,
 ) {
-    DeviceCard("Remote control", "Use this phone as a trackpad and remote for OpenTune on the TV: a cursor you steer with a finger, or a pad of buttons.", compact = true) {
+    DeviceCard("Remote control", "Use this phone as a trackpad and remote for Mixtape on the TV: a cursor you steer with a finger, or a pad of buttons.", compact = true) {
         Buttons({ SheetButton("Control the TV", onClick = onRemote, icon = Icons.Rounded.Tv, tone = SheetTone.Primary) })
     }
     DeviceCard("Android TV", "Sign the TV in with this phone's YouTube Music account. No typing with the remote.") {
-        Step(1, "Install OpenTune for TV", "A separate app made for the remote. Get OpenTune-TV from the latest release.") {
+        Step(1, "Install Mixtape for TV", "A separate app made for the remote. Get Mixtape-TV from the latest release.") {
             Buttons(
                 { SheetButton("Get the app", onClick = { open(RELEASES) }, icon = Icons.Rounded.Download) },
                 { SheetButton("Share", onClick = { share(RELEASES) }, icon = Icons.Rounded.Share) },
             )
         }
         Step(2, "Show the code on the TV", "On the TV, open Settings, then Account, and choose Sign in.")
-        Step(3, "Scan it with this phone", "Scan it right here in OpenTune, or with the phone's own camera app, then approve on this phone.", last = true) {
+        Step(3, "Scan it with this phone", "Scan it right here in Mixtape, or with the phone's own camera app, then approve on this phone.", last = true) {
             if (signedIn) {
                 Buttons({ SheetButton("Open the camera", onClick = camera, icon = Icons.Rounded.CameraAlt, tone = SheetTone.Primary) })
             } else {

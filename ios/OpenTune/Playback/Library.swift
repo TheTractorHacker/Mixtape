@@ -21,7 +21,7 @@ final class Library: ObservableObject {
     private var waiting: [Song] = []
 
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("OpenTune")
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Mixtape")
         store = LibraryStore(directory: dir)
         refresh()
     }

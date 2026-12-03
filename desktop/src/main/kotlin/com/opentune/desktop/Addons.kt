@@ -40,7 +40,7 @@ import org.json.JSONObject
 
 /**
  * Where a song can play from besides YouTube, as on the phone and the web
- * player: HTTP audio add-ons, the ones OpenTune's owner publishes and any
+ * player: HTTP audio add-ons, the ones Mixtape's owner publishes and any
  * the listener adds, for FLAC, and JioSaavn for 320 kbps AAC. Kept in
  * ~/.opentune/sources.json beside the library.
  */
@@ -52,7 +52,7 @@ internal object Addons {
         /** The manifest's address. */
         val url: String,
         val enabled: Boolean = true,
-        /** Published by OpenTune's owner: it can be turned off here, not removed. */
+        /** Published by Mixtape's owner: it can be turned off here, not removed. */
         val admin: Boolean = false,
         /** Turned off by the owner for everyone. */
         val ownerOff: Boolean = false,
@@ -300,7 +300,7 @@ internal object Addons {
 }
 
 /**
- * Verifying this computer for OpenTune's own add-on, as the web player does
+ * Verifying this computer for Mixtape's own add-on, as the web player does
  * (web/app/src/addons/verification.ts): a key made here, approved once from
  * the official app on the listener's phone, then every request to that server
  * signed with it. Access lasts up to 12 hours; the key never leaves this computer.
@@ -407,11 +407,11 @@ internal object AddonPairing {
         val time = now(s).toString()
         val nonce = b64(ByteArray(24).also(SecureRandom()::nextBytes))
         val path = u.encodedPath + (u.encodedQuery?.let { "?$it" } ?: "")
-        val message = listOf("OpenTune-Addon-v1", s.session, time, nonce, "GET", path, sha256("")).joinToString("\n")
+        val message = listOf("Mixtape-Addon-v1", s.session, time, nonce, "GET", path, sha256("")).joinToString("\n")
         val key = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(Base64.getDecoder().decode(s.key)))
         // The server checks a browser-style session's signature as raw r‖s, which is what P1363 gives.
         val signature = Signature.getInstance("SHA256withECDSAinP1363Format").run { initSign(key); update(message.toByteArray()); sign() }
-        return mapOf("Authorization" to "Bearer ${s.session}", "X-OpenTune-Time" to time, "X-OpenTune-Nonce" to nonce, "X-OpenTune-Signature" to b64(signature))
+        return mapOf("Authorization" to "Bearer ${s.session}", "X-Mixtape-Time" to time, "X-Mixtape-Nonce" to nonce, "X-Mixtape-Signature" to b64(signature))
     }
 
     private val TOKEN = Regex("[A-Za-z0-9_-]{43}")
