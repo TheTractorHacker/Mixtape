@@ -53,6 +53,7 @@ object MusicAssistant {
     private const val K_URL = "url"
     private const val K_TOKEN = "token"
     private const val K_SERVER_ID = "server_id"
+    private const val K_CLIENT = "client_id"
 
     data class Server(val url: String, val token: String, val serverId: String?, val name: String?)
 
@@ -67,6 +68,15 @@ object MusicAssistant {
         val url = s.get(K_URL)
         val token = s.get(K_TOKEN)
         if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null)
+    }
+
+    private val memoryClientId = java.util.UUID.randomUUID().toString()
+
+    /** A stable id for this install as a Music Assistant player, so the server keeps one player entry for it. */
+    fun clientId(): String {
+        val s = store ?: return memoryClientId
+        s.get(K_CLIENT)?.let { return it }
+        return java.util.UUID.randomUUID().toString().also { s.put(K_CLIENT, it) }
     }
 
     // ---- Ids ----------------------------------------------------------------------
@@ -125,6 +135,7 @@ object MusicAssistant {
                 attempt.onSuccess { s ->
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId)
                     _server.value = s
+                    MaPlayback.warmUp()
                     return@runCatching s
                 }
                 last = attempt.exceptionOrNull()
@@ -142,6 +153,9 @@ object MusicAssistant {
 
     suspend fun tracks(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<Song> =
         items("music/tracks/library_items", favorite, search, limit, offset, orderBy).map(::song)
+
+    /** A shuffled pick from the library: what plays on after a song when nothing else is queued. */
+    suspend fun randomTracks(limit: Int = 25): List<Song> = tracks(limit = limit, orderBy = "random")
 
     suspend fun albums(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/albums/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ALBUM) }
@@ -280,6 +294,9 @@ object MusicAssistant {
 
     private suspend fun <T> withUri(browseId: String, block: suspend (Uri) -> T): T =
         block(parseUri(browseId) ?: throw IOException("Not a Music Assistant item: $browseId"))
+
+    /** Any Music Assistant command, for the playback code that sits next to this client. */
+    suspend fun command(command: String, args: JsonObject = buildJsonObject {}): JsonElement = call(command, args)
 
     private suspend fun call(command: String, args: JsonObject): JsonElement = withContext(Dispatchers.IO) {
         val s = _server.value ?: throw IOException("No Music Assistant server connected")

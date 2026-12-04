@@ -60,6 +60,7 @@ object Core {
         Subsonic.otherResolve = com.opentune.data.ma.MusicAssistant::resolveCover
         Subsonic.otherHost = com.opentune.data.ma.MusicAssistant::host
         Http.allowedHosts = { setOfNotNull(com.opentune.data.ma.MusicAssistant.host(), Subsonic.serverHost()) }
+        com.opentune.data.ma.MaPlayback.warmUp()
         ListenBrainz.init(app)
         com.opentune.data.discord.DiscordRpc.init(app)
         com.opentune.data.config.HomeDismissals.init(app)

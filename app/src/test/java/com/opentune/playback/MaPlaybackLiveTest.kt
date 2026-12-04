@@ -1,0 +1,57 @@
+package com.opentune.playback
+
+import androidx.media3.datasource.DataSpec
+import com.opentune.data.Http
+import com.opentune.data.ma.MaPlayback
+import com.opentune.data.ma.MusicAssistant
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/** Runs only against a real server (see MusicAssistantLiveTest). Plays the first library track through the data source. */
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34], application = android.app.Application::class)
+class MaPlaybackLiveTest {
+    private val url = System.getenv("MA_LIVE_URL")
+    private val token = System.getenv("MA_LIVE_TOKEN")
+
+    private fun readAll(source: MaStreamDataSource, limit: Long): Long {
+        val buf = ByteArray(32 * 1024)
+        var total = 0L
+        while (total < limit) {
+            val n = source.read(buf, 0, buf.size)
+            if (n < 0) break
+            total += n
+        }
+        return total
+    }
+
+    @Test fun playsATrackFromStartAndFromAnOffset() {
+        assumeTrue(url != null && token != null)
+        Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
+        runBlocking { MusicAssistant.connect(url!!, token!!).getOrThrow() }
+        val song = runBlocking { MusicAssistant.tracks(limit = 1) }.first()
+        val uri = maTrackUri(song.videoId)
+        assertEquals(song.videoId, maSongIdOf(uri))
+
+        val whole = MaStreamDataSource()
+        val length = whole.open(DataSpec(uri))
+        assertTrue("length $length", length > 44 + 1_000_000)
+        val got = readAll(whole, Long.MAX_VALUE)
+        whole.close()
+        // The track runs to its end: within a second of the length the header promised.
+        assertTrue("got $got of $length", kotlin.math.abs(length - got) < 176_400)
+
+        // Reopened from 10 seconds in, the source supplies the rest of the track.
+        val seeked = MaStreamDataSource()
+        val offset = 44L + 10 * 176_400
+        val remaining = seeked.open(DataSpec(uri, offset, androidx.media3.common.C.LENGTH_UNSET.toLong()))
+        assertEquals(length - offset, remaining)
+        val tail = readAll(seeked, Long.MAX_VALUE)
+        seeked.close()
+        assertTrue("tail $tail of $remaining", kotlin.math.abs(remaining - tail) < 176_400)
+        MaPlayback.stop()
+    }
+}

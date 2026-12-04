@@ -49,7 +49,7 @@ fun trackUri(videoId: String): Uri = when {
     else -> Downloads.fileFor(videoId)
         ?.takeUnless { com.opentune.data.settings.AppSettings.playback.value.streamDownloadsOnline && com.opentune.data.settings.AppSettings.isOnline() }
         ?.let(Uri::fromFile)
-        ?: streamUri(videoId, upgraded = UpgradedTracks.contains(videoId))
+        ?: if (com.opentune.data.ma.MusicAssistant.isMa(videoId)) maTrackUri(videoId) else streamUri(videoId, upgraded = UpgradedTracks.contains(videoId))
 }
 
 /** A YouTube track's queue URI; [upgraded] asks for the better stream found mid-play. */
@@ -82,6 +82,7 @@ fun Song.toMediaItem(): MediaItem =
     MediaItem.Builder()
         .setMediaId(videoId)
         .setUri(trackUri(videoId))
+        .apply { if (com.opentune.data.ma.MusicAssistant.isMa(videoId)) setMimeType(MimeTypes.AUDIO_WAV) }
         .apply { if (Radio.isRadio(videoId) && Radio.station(videoId)?.hls == true) setMimeType(MimeTypes.APPLICATION_M3U8) }
         .setMediaMetadata(
             MediaMetadata.Builder()

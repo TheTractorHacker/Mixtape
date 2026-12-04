@@ -1,0 +1,191 @@
+package com.opentune.data.ma
+
+import com.opentune.data.DebugLog as Log
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * Plays Music Assistant tracks on this device: registers the app as a player
+ * ([SendspinSession]), asks the server to play a track on it, and hands the
+ * audio that arrives to whoever reads the [Stream].
+ *
+ * One track streams at a time. A new [play] replaces the queue on the server,
+ * which ends the previous stream. Seeking asks the server to restart the
+ * stream from a position; the old audio is dropped and the new stream replaces it.
+ */
+object MaPlayback : SendspinSession.Listener {
+    private const val TAG = "MaPlayback"
+    const val BYTES_PER_SECOND = 44_100 * 2 * 2
+
+    /** The audio of the track being played, in arrival order. */
+    class Stream {
+        private val lock = Object()
+        private val chunks = ArrayDeque<ByteArray>()
+        private var current: ByteArray? = null
+        private var at = 0
+        @Volatile var started = false
+        @Volatile var ended = false
+        @Volatile var restarting = false
+        @Volatile var failure: String? = null
+
+        fun add(pcm: ByteArray) = synchronized(lock) { chunks.addLast(pcm); lock.notifyAll() }
+
+        fun reset() = synchronized(lock) { chunks.clear(); current = null; at = 0; ended = false; lock.notifyAll() }
+
+        fun signal() = synchronized(lock) { lock.notifyAll() }
+
+        /** Copies up to [length] bytes, waiting for audio. Returns -1 at the end of the track. */
+        fun read(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Long): Int = synchronized(lock) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                failure?.let { throw IOException(it) }
+                val cur = current
+                if (cur != null && at < cur.size) {
+                    val n = minOf(length, cur.size - at)
+                    System.arraycopy(cur, at, buffer, offset, n)
+                    at += n
+                    return n
+                }
+                if (chunks.isNotEmpty()) { current = chunks.removeFirst(); at = 0; continue }
+                if (ended && !restarting) return -1
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0) throw IOException("Music Assistant stopped sending audio")
+                lock.wait(left)
+            }
+            @Suppress("UNREACHABLE_CODE") -1
+        }
+
+        /** Waits until the server says the stream has started. */
+        fun awaitStart(timeoutMs: Long) = synchronized(lock) {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (!started) {
+                failure?.let { throw IOException(it) }
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0) throw IOException("Music Assistant didn't start the stream")
+                lock.wait(left)
+            }
+        }
+    }
+
+    private var session: SendspinSession? = null
+    private var playerId: String? = null
+    private var playerName: String = ""
+    @Volatile private var stream = Stream()
+
+    private val lock = Any()
+
+    /** Connects, registers, and finds the player entry Music Assistant made for this device. */
+    private fun ensureReady(): String = synchronized(lock) {
+        val s = session
+        val id = playerId
+        if (s != null && !s.closed && id != null) return id
+        session?.close(); session = null; playerId = null
+        val server = MusicAssistant.server.value ?: throw IOException("No Music Assistant server connected")
+        val clientId = MusicAssistant.clientId()
+        val name = "Mixtape (${android.os.Build.MODEL ?: "phone"} ${clientId.take(4)})"
+        playerName = name
+        val fresh = SendspinSession(server.url, server.token, clientId, name, this)
+        fresh.connect()
+        session = fresh
+        // Music Assistant adds the player to its list a moment after the hello; its id is not the client id.
+        val found = runBlocking {
+            var result: String? = null
+            for (i in 0 until 90) {
+                val list = MusicAssistant.command("players/all") as? JsonArray ?: JsonArray(emptyList())
+                result = list.map { it.jsonObject }.lastOrNull { it["name"].str() == name && it["available"].bool() != false }?.get("player_id").str()
+                if (result != null) break
+                kotlinx.coroutines.delay(500)
+            }
+            result
+        } ?: run { fresh.close(); session = null; throw IOException("Music Assistant didn't list this device as a player") }
+        playerId = found
+        return found
+    }
+
+    /** Registers this device in the background, so the first tap on a track doesn't wait for the server to list it. */
+    fun warmUp() {
+        if (MusicAssistant.server.value == null) return
+        Thread({ runCatching { ensureReady() }.onFailure { Log.w(TAG, "warm-up failed: ${it.message}") } }, "ma-warmup").apply { isDaemon = true }.start()
+    }
+
+    /** Starts [mediaUri] on this device. Returns once the server has begun streaming it, from [startMs]. */
+    fun play(mediaUri: String, startMs: Long): Stream {
+        val id = ensureReady()
+        val next = Stream()
+        stream = next
+        runBlocking {
+            MusicAssistant.command("player_queues/play_media", buildJsonObject {
+                put("queue_id", id); put("media", mediaUri); put("option", "replace")
+            })
+        }
+        next.awaitStart(START_TIMEOUT_MS)
+        if (startMs > 500) seek(next, startMs)
+        return next
+    }
+
+    /** Restarts the stream at [positionMs]: the audio so far is dropped, the stream the server sends next replaces it. */
+    private fun seek(target: Stream, positionMs: Long) {
+        val id = playerId ?: return
+        target.restarting = true
+        target.reset()
+        target.started = false
+        runBlocking {
+            MusicAssistant.command("player_queues/seek", buildJsonObject { put("queue_id", id); put("position", positionMs / 1000) })
+        }
+        target.awaitStart(START_TIMEOUT_MS)
+    }
+
+    /** Stops what's playing on the server, e.g. when the app's player is released. */
+    fun stop() {
+        val id = playerId ?: return
+        runCatching { runBlocking { MusicAssistant.command("player_queues/stop", buildJsonObject { put("queue_id", id) }) } }
+            .onFailure { Log.w(TAG, "stop failed", it) }
+    }
+
+    fun release() {
+        synchronized(lock) { session?.close(); session = null; playerId = null }
+    }
+
+    override fun onStreamStart(codec: String, sampleRate: Int, channels: Int, bitDepth: Int) {
+        val s = stream
+        if (codec != "pcm" || sampleRate != 44_100 || channels != 2 || bitDepth != 16) {
+            s.failure = "Music Assistant sent $codec $sampleRate/$channels/$bitDepth, which this player can't use"
+            s.signal(); return
+        }
+        // A new stream replaces whatever was buffered (a seek restarts the stream).
+        if (s.restarting || s.started) s.reset()
+        s.ended = false
+        s.restarting = false
+        s.started = true
+        s.signal()
+    }
+
+    override fun onStreamEnd() {
+        val s = stream
+        if (!s.restarting) { s.ended = true }
+        s.signal()
+    }
+
+    override fun onAudio(pcm: ByteArray) {
+        val s = stream
+        if (s.started && !s.restarting) s.add(pcm)
+    }
+
+    override fun onClosed(reason: String) {
+        val s = stream
+        if (!s.ended) { s.failure = "Lost the connection to Music Assistant"; s.signal() }
+        synchronized(lock) { session = null; playerId = null }
+    }
+
+    private fun kotlinx.serialization.json.JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
+    private fun kotlinx.serialization.json.JsonElement?.bool(): Boolean? = (this as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
+
+    private const val START_TIMEOUT_MS = 20_000L
+}

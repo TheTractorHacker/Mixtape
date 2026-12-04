@@ -766,6 +766,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        Thread { runCatching { com.opentune.data.ma.MaPlayback.stop(); com.opentune.data.ma.MaPlayback.release() } }.start()
         ExternalStreams.playing(null, null)
         (mediaSession?.player as? ExoPlayer)?.takeIf { it.mediaItemCount > 0 }?.let { p ->
             QueueStore.save(QueueStore.Saved((0 until p.mediaItemCount).map { SongRef.of(p.getMediaItemAt(it).toSong()) }, p.currentMediaItemIndex, p.currentPosition))
@@ -2197,6 +2198,7 @@ class PlaybackService : MediaLibraryService() {
             LocalMusic.isLocal(item.mediaId) -> "Local file"
             Radio.isRadio(item.mediaId) -> "Internet radio"
             Subsonic.isSubsonic(item.mediaId) -> "Your music server"
+            com.opentune.data.ma.MusicAssistant.isMa(item.mediaId) -> "Music Assistant"
             uri?.scheme == "file" -> downloaded?.source?.let { "$it · downloaded" } ?: "Downloaded file"
             else -> StreamResolver.engineFor(item.mediaId, uri?.let(::isUpgradedUri) == true)?.let { "YouTube · $it" } ?: "YouTube · cached stream or resolving"
         }
@@ -2515,7 +2517,7 @@ class PlaybackService : MediaLibraryService() {
             // queue rather than only its last song.
             val engine = AppSettings.playback.value.recommender
             val queue = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
-            val others = if (Subsonic.isSubsonic(seed)) emptyList() else Autoplay.seeds(queue) { s ->
+            val others = if (Subsonic.isSubsonic(seed) || com.opentune.data.ma.MusicAssistant.isMa(seed)) emptyList() else Autoplay.seeds(queue) { s ->
                 isYouTubeId(s.videoId) && !Podcasts.isEpisode(s.videoId)
             }.drop(1)
             val queuedAtStart = queue.mapTo(HashSet()) { it.videoId }
@@ -2530,6 +2532,7 @@ class PlaybackService : MediaLibraryService() {
                         answer = try {
                             kotlinx.coroutines.withTimeoutOrNull(RADIO_REQUEST_MS) {
                                 if (Subsonic.isSubsonic(song.videoId)) Subsonic.randomSongs(RADIO_FROM_SERVER)
+                                else if (com.opentune.data.ma.MusicAssistant.isMa(song.videoId)) com.opentune.data.ma.MusicAssistant.randomTracks(RADIO_FROM_SERVER)
                                 else Recommendations.after(song, engine).songs
                             }.orEmpty()
                         } catch (e: CancellationException) {

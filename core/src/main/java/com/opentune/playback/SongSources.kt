@@ -53,7 +53,7 @@ internal class SongSources(context: Context) {
     // to the platform source, its http side on the app's one OkHttp client.
     val direct: DataSource.Factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Http.client))
 
-    val routing: DataSource.Factory = SchemeRoutingDataSource.Factory(streams = cached, local = direct)
+    val routing: DataSource.Factory = SchemeRoutingDataSource.Factory(streams = cached, local = direct, ma = MaStreamDataSource.Factory())
 }
 
 /** Swaps an `opentune://track/<id>` spec for the stream URL it stands for, with the headers that URL needs. */
@@ -110,16 +110,22 @@ private class RefusalReportingDataSource(
 internal class SchemeRoutingDataSource(
     private val streams: DataSource,
     private val local: DataSource,
+    private val ma: DataSource? = null,
 ) : DataSource {
     private var active: DataSource? = null
 
     override fun addTransferListener(transferListener: TransferListener) {
         streams.addTransferListener(transferListener)
         local.addTransferListener(transferListener)
+        ma?.addTransferListener(transferListener)
     }
 
     override fun open(dataSpec: DataSpec): Long {
-        val target = if (videoIdOf(dataSpec.uri) != null) streams else local
+        val target = when {
+            dataSpec.uri.scheme == MA_SCHEME && ma != null -> ma
+            videoIdOf(dataSpec.uri) != null -> streams
+            else -> local
+        }
         active = target
         return target.open(dataSpec)
     }
@@ -139,8 +145,9 @@ internal class SchemeRoutingDataSource(
     class Factory(
         private val streams: DataSource.Factory,
         private val local: DataSource.Factory,
+        private val ma: DataSource.Factory? = null,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            SchemeRoutingDataSource(streams.createDataSource(), local.createDataSource())
+            SchemeRoutingDataSource(streams.createDataSource(), local.createDataSource(), ma?.createDataSource())
     }
 }
