@@ -169,11 +169,15 @@ object Subsonic {
     /** A credential-free cover address for a [Song.thumbnailUrl]. */
     fun coverRef(coverId: String?): String? = coverId?.takeIf { it.isNotBlank() }?.let { "$COVER_PREFIX$it" }
 
-    fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true || com.opentune.data.ma.MusicAssistant.isCoverRef(url)
+    /** Other sources whose covers resolve through here (Music Assistant sets this at start-up). */
+    @Volatile var otherCover: ((String?) -> Boolean)? = null
+    @Volatile var otherResolve: ((String?, Int) -> String?)? = null
+
+    fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true || otherCover?.invoke(url) == true
 
     /** The real cover URL for a [coverRef], at [size] pixels, or the input unchanged. */
     fun resolveCover(url: String?, size: Int = 600): String? {
-        if (com.opentune.data.ma.MusicAssistant.isCoverRef(url)) return com.opentune.data.ma.MusicAssistant.resolveCover(url, size)
+        if (otherCover?.invoke(url) == true) return otherResolve?.invoke(url, size)
         if (!isCoverRef(url)) return url
         val s = _server.value ?: return null
         return url(s, "getCoverArt", "id" to url!!.removePrefix(COVER_PREFIX), "size" to size.toString()).toString()
@@ -183,7 +187,9 @@ object Subsonic {
     fun serverHost(): String? = _server.value?.url?.toHttpUrlOrNull()?.host
 
     /** The configured server's host, the only one covers are fetched from besides YouTube's. */
-    fun host(): String? = com.opentune.data.ma.MusicAssistant.host() ?: _server.value?.url?.toHttpUrlOrNull()?.host
+    fun host(): String? = otherHost?.invoke() ?: _server.value?.url?.toHttpUrlOrNull()?.host
+
+    @Volatile var otherHost: (() -> String?)? = null
 
     // ---- Requests ---------------------------------------------------------------
 

@@ -56,6 +56,10 @@ object Core {
         LastFm.init(app)
         Subsonic.init(app)
         com.opentune.data.ma.MusicAssistant.init(app)
+        Subsonic.otherCover = com.opentune.data.ma.MusicAssistant::isCoverRef
+        Subsonic.otherResolve = com.opentune.data.ma.MusicAssistant::resolveCover
+        Subsonic.otherHost = com.opentune.data.ma.MusicAssistant::host
+        Http.allowedHosts = { setOfNotNull(com.opentune.data.ma.MusicAssistant.host(), Subsonic.serverHost()) }
         ListenBrainz.init(app)
         com.opentune.data.discord.DiscordRpc.init(app)
         com.opentune.data.config.HomeDismissals.init(app)

@@ -13,6 +13,7 @@ class MusicAssistantLiveTest {
 
     @Test fun libraryBrowseSearchAndLikes() = runBlocking {
         assumeTrue(url != null && token != null)
+        com.opentune.data.Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
         MusicAssistant.connect(url!!, token!!).getOrThrow()
         val tracks = MusicAssistant.tracks(limit = 5)
         assertTrue(tracks.isNotEmpty())

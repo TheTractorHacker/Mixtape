@@ -134,9 +134,12 @@ object Http {
      * followed here, one hop at a time, so a redirect to another host is
      * refused too (OkHttp's own following would connect before any check).
      */
+    /** The hosts requests may go to; set at start-up by whoever knows the user's servers. Empty means none. */
+    @Volatile var allowedHosts: () -> Set<String> = { emptySet() }
+
     private val yourServersOnly = okhttp3.Interceptor { chain ->
         fun check(url: okhttp3.HttpUrl) {
-            val ok = com.opentune.data.ma.MusicAssistant.host() == url.host || com.opentune.data.subsonic.Subsonic.serverHost() == url.host
+            val ok = url.host in allowedHosts()
             if (!ok) throw java.io.IOException("Blocked: ${url.host} isn't one of your servers")
         }
         var request = chain.request()
@@ -150,7 +153,13 @@ object Http {
             if (++hops > 10) { response.close(); throw java.io.IOException("Too many redirects") }
             response.close()
             val keepBody = response.code == 307 || response.code == 308
-            request = request.newBuilder().url(next).apply { if (!keepBody) method("GET", null) }.build()
+            // Never move from https to http, and never carry credentials to a different origin.
+            if (request.url.isHttps && !next.isHttps) throw java.io.IOException("Blocked: redirect from https to http")
+            val sameOrigin = next.scheme == request.url.scheme && next.host == request.url.host && next.port == request.url.port
+            request = request.newBuilder().url(next).apply {
+                if (!keepBody) method("GET", null)
+                if (!sameOrigin) { removeHeader("Authorization"); removeHeader("Cookie"); removeHeader("Proxy-Authorization") }
+            }.build()
         }
         @Suppress("UNREACHABLE_CODE") throw IllegalStateException()
     }

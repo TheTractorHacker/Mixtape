@@ -18,3 +18,32 @@ class HttpAllowlistTest {
         }
     }
 }
+
+class HttpRedirectTest {
+    /** One-shot HTTP server on a socket: answers a single request with [reply] and returns its request headers. */
+    private fun serve(reply: (port: Int) -> String): Pair<java.net.ServerSocket, java.util.concurrent.Future<String>> {
+        val socket = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val seen = java.util.concurrent.Executors.newSingleThreadExecutor().submit<String> {
+            socket.accept().use { c ->
+                val head = StringBuilder()
+                val input = c.getInputStream().bufferedReader()
+                while (true) { val line = input.readLine() ?: break; if (line.isEmpty()) break; head.appendLine(line) }
+                c.getOutputStream().write(reply(socket.localPort).toByteArray()); c.getOutputStream().flush()
+                head.toString()
+            }
+        }
+        return socket to seen
+    }
+
+    @org.junit.Test fun credentialsAreDroppedWhenARedirectChangesOrigin() {
+        val (target, targetSeen) = serve { "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        val (front, _) = serve { "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${target.localPort}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        try {
+            // Same host, different ports: an allowed host, but a different origin.
+            Http.allowedHosts = { setOf("127.0.0.1") }
+            Http.client.newCall(Request.Builder().url("http://127.0.0.1:${front.localPort}/").header("Authorization", "Bearer secret").build()).execute().close()
+            val head = targetSeen.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            org.junit.Assert.assertTrue(head, !head.contains("Authorization", ignoreCase = true))
+        } finally { front.close(); target.close() }
+    }
+}
