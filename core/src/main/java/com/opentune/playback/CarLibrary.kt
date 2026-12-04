@@ -83,6 +83,9 @@ class CarLibrary(private val context: Context) {
             parentId.startsWith(COLLECTION) ->
                 songs(parentId, MusicRepository.collection(parentId.removePrefix(COLLECTION)).songs)
             parentId.startsWith(ARTIST) -> artistItems(parentId)
+            parentId == MA_ALBUMS -> maBrowse(MusicAssistantKind.ALBUMS)
+            parentId == MA_ARTISTS -> maBrowse(MusicAssistantKind.ARTISTS)
+            parentId == MA_PLAYLISTS -> maBrowse(MusicAssistantKind.PLAYLISTS)
             parentId == SERVER -> serverItems()
             parentId.startsWith(SERVER_ALBUM) -> songs(parentId, Subsonic.album(parentId.removePrefix(SERVER_ALBUM)).second)
             parentId.startsWith(SERVER_PLAYLIST) -> songs(parentId, Subsonic.playlist(parentId.removePrefix(SERVER_PLAYLIST)).second)
@@ -193,13 +196,23 @@ class CarLibrary(private val context: Context) {
         Subsonic.server.value?.let { server ->
             add(folder(SERVER, "Your music server", subtitle = server.url.substringAfter("://"), browsableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM))
         }
-        if (AccountStore.signedIn.value) {
-            // One linked to a playlist above is already listed, as that one.
-            val account = runCatching { MusicRepository.libraryPlaylists() }.getOrDefault(emptyList())
-            com.opentune.data.library.PlaylistLinks.unlinked(account, LibraryStore.playlists.value).forEach { p ->
-                p.browseId?.let { add(browseFolder(it, p.title, p.subtitle, p.thumbnailUrl, null)) }
-            }
+        if (com.opentune.data.ma.MusicAssistant.server.value != null) {
+            add(folder(MA_PLAYLISTS, "Playlists", subtitle = "From Music Assistant"))
+            add(folder(MA_ALBUMS, "Albums", subtitle = "From Music Assistant"))
+            add(folder(MA_ARTISTS, "Artists", subtitle = "From Music Assistant"))
         }
+    }
+
+    private enum class MusicAssistantKind { ALBUMS, ARTISTS, PLAYLISTS }
+
+    /** Music Assistant's albums, artists or playlists, each opening as its own page. */
+    private suspend fun maBrowse(kind: MusicAssistantKind): List<MediaItem> {
+        val items = when (kind) {
+            MusicAssistantKind.ALBUMS -> com.opentune.data.ma.MusicAssistant.albums(limit = MAX_BROWSE)
+            MusicAssistantKind.ARTISTS -> com.opentune.data.ma.MusicAssistant.artists(limit = MAX_BROWSE)
+            MusicAssistantKind.PLAYLISTS -> com.opentune.data.ma.MusicAssistant.playlists(limit = MAX_BROWSE)
+        }
+        return items.map { browseFolder(it.browseId, it.title, it.subtitle, it.thumbnailUrl, null) }
     }
 
     /** Your own server: its newest albums, then its playlists. */
@@ -330,11 +343,15 @@ class CarLibrary(private val context: Context) {
         private const val ARTIST = "artist:"
         const val SERVER = "server"
         const val RADIO = "radio"
+        const val MA_ALBUMS = "ma-albums"
+        const val MA_ARTISTS = "ma-artists"
+        const val MA_PLAYLISTS = "ma-playlists"
         private const val SERVER_ALBUM = "server-album:"
         private const val SERVER_PLAYLIST = "server-playlist:"
         private const val SEP = '|'
         private const val MAX_SONGS = 100
         private const val MAX_SHELVES = 12
+        private const val MAX_BROWSE = 200
         private const val PER_SHELF = 8
         private const val HOME_FRESH_MS = 10 * 60 * 1000L
         /** Android Auto shows its search box when the root says so. */

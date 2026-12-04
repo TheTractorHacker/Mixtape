@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSpec
 import com.opentune.data.ma.MaPlayback
+import com.opentune.data.ma.MaPlayer
 import com.opentune.data.ma.MusicAssistant
 import java.io.IOException
 import kotlinx.coroutines.runBlocking
@@ -36,7 +37,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     private var uri: Uri? = null
     private var header: ByteArray = ByteArray(0)
     private var headerAt = 0
-    private var stream: MaPlayback.Stream? = null
+    private var stream: MaPlayer.Stream? = null
 
     override fun open(dataSpec: DataSpec): Long {
         val songId = maSongIdOf(dataSpec.uri) ?: throw IOException("Not a Music Assistant track")
@@ -79,25 +80,22 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         uri = null
     }
 
-    private fun durationOf(songId: String): Long = runBlocking {
-        val u = MusicAssistant.parseUri(songId) ?: throw IOException("Bad track id")
-        val track = MusicAssistant.command("music/tracks/get_track", buildJsonObject {
-            put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider)
-        }).jsonObject
-        ((track["duration"] as? JsonPrimitive)?.doubleOrNull ?: 0.0).let { (it * 1000).toLong() }
-    }
+    private fun durationOf(songId: String): Long = runBlocking { MusicAssistant.durationMs(songId) }
 
-    private fun wavHeader(dataBytes: Long): ByteArray {
-        val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        b.put("RIFF".toByteArray()); b.putInt((36 + dataBytes).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()); b.put("WAVE".toByteArray())
-        b.put("fmt ".toByteArray()); b.putInt(16); b.putShort(1); b.putShort(2); b.putInt(44_100); b.putInt(MaPlayback.BYTES_PER_SECOND); b.putShort(4); b.putShort(16)
-        b.put("data".toByteArray()); b.putInt(dataBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-        return b.array()
-    }
+    private fun wavHeader(dataBytes: Long): ByteArray = wavHeaderFor(dataBytes)
 
     class Factory : androidx.media3.datasource.DataSource.Factory {
         override fun createDataSource() = MaStreamDataSource()
     }
 
     private companion object { const val READ_TIMEOUT_MS = 20_000L }
+}
+
+/** The 44-byte header of a 44.1 kHz, 16-bit stereo PCM WAV holding [dataBytes] of audio. */
+fun wavHeaderFor(dataBytes: Long): ByteArray {
+    val b = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+    b.put("RIFF".toByteArray()); b.putInt((36 + dataBytes).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()); b.put("WAVE".toByteArray())
+    b.put("fmt ".toByteArray()); b.putInt(16); b.putShort(1); b.putShort(2); b.putInt(44_100); b.putInt(MaPlayback.BYTES_PER_SECOND); b.putShort(4); b.putShort(16)
+    b.put("data".toByteArray()); b.putInt(dataBytes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+    return b.array()
 }

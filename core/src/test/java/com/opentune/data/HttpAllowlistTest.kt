@@ -47,3 +47,21 @@ class HttpRedirectTest {
         } finally { front.close(); target.close() }
     }
 }
+
+class HttpLanTest {
+    @org.junit.Test fun onlyPrivateAddressLiteralsCountAsLocal() {
+        for (ok in listOf("10.0.0.4", "192.168.1.20", "172.16.5.5", "172.31.0.1", "127.0.0.1", "169.254.1.1", "[::1]", "fd12::1"))
+            org.junit.Assert.assertTrue(ok, Http.isPrivateAddress(ok))
+        for (no in listOf("8.8.8.8", "172.32.0.1", "172.15.0.1", "example.com", "evil.10.0.0.4", "192.169.0.1"))
+            org.junit.Assert.assertFalse(no, Http.isPrivateAddress(no))
+    }
+
+    @org.junit.Test fun aLanMarkedRequestMayReachAPrivateAddressButNotTheInternet() {
+        Http.allowedHosts = { emptySet() }
+        val blocked = runCatching { Http.client.newCall(Request.Builder().url("http://8.8.8.8/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
+        org.junit.Assert.assertTrue(blocked?.message, blocked?.message?.startsWith("Blocked:") == true)
+        // A private address is let through the check (and then simply refuses the connection here).
+        val lan = runCatching { Http.client.newCall(Request.Builder().url("http://127.0.0.1:1/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
+        org.junit.Assert.assertFalse(lan?.message, lan?.message?.startsWith("Blocked:") == true)
+    }
+}

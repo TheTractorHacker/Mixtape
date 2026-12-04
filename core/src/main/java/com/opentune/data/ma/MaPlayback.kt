@@ -20,9 +20,26 @@ import kotlinx.serialization.json.put
  * which ends the previous stream. Seeking asks the server to restart the
  * stream from a position; the old audio is dropped and the new stream replaces it.
  */
-object MaPlayback : SendspinSession.Listener {
-    private const val TAG = "MaPlayback"
+/** The two players this app registers with Music Assistant: one for listening, one that only saves tracks for offline use. */
+object MaPlayback {
     const val BYTES_PER_SECOND = 44_100 * 2 * 2
+    val main = MaPlayer("player", "Mixtape")
+    val downloads = MaPlayer("downloads", "Mixtape downloads")
+
+    fun play(mediaUri: String, startMs: Long): MaPlayer.Stream = main.play(mediaUri, startMs)
+    fun stop() = main.stop()
+    fun release() { main.release(); downloads.release() }
+    fun warmUp() = main.warmUp()
+}
+
+/**
+ * One Sendspin player: its own session and its own entry in Music Assistant's
+ * player list, identified by [role] so the listening player and the download
+ * player never share a socket (a download must not cut off what is playing).
+ */
+class MaPlayer(private val role: String, private val label: String) : SendspinSession.Listener {
+    private val TAG = "MaPlayer.$role"
+    private val BYTES_PER_SECOND = MaPlayback.BYTES_PER_SECOND
 
     /** The audio of the track being played, in arrival order. */
     class Stream {
@@ -88,8 +105,8 @@ object MaPlayback : SendspinSession.Listener {
         if (s != null && !s.closed && id != null) return id
         session?.close(); session = null; playerId = null
         val server = MusicAssistant.server.value ?: throw IOException("No Music Assistant server connected")
-        val clientId = MusicAssistant.clientId()
-        val name = "Mixtape (${android.os.Build.MODEL ?: "phone"} ${clientId.take(4)})"
+        val clientId = MusicAssistant.clientId(role)
+        val name = "$label (${android.os.Build.MODEL ?: "phone"} ${clientId.take(4)})"
         playerName = name
         val fresh = SendspinSession(server.url, server.token, clientId, name, this)
         fresh.connect()
@@ -187,5 +204,5 @@ object MaPlayback : SendspinSession.Listener {
     private fun kotlinx.serialization.json.JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
     private fun kotlinx.serialization.json.JsonElement?.bool(): Boolean? = (this as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull()
 
-    private const val START_TIMEOUT_MS = 20_000L
+    private companion object { const val START_TIMEOUT_MS = 20_000L }
 }

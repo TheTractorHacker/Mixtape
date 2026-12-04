@@ -350,6 +350,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             // bandwidth, and YouTube isn't asked for dozens of streams together.
             val target = songsAtOnce.withPermit {
                 checkSmartPolicy(force = true)
+                // A Music Assistant track is saved from the server's own stream: no other source applies.
+                if (com.opentune.data.ma.MusicAssistant.isMa(id)) {
+                    return@withPermit MaDownloads.save(id, File(dir, "$id.wav")) { p -> publish { it.copy(progress = p) } }
+                }
                 // Lossless: every add-on that allows downloads and has this recording verified,
                 // best file first; one that won't hand its file over is passed over for the
                 // next, and with none that works the song comes from the normal stream.
@@ -423,7 +427,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             publish {
                 it.copy(
                     state = DownloadState.DONE, progress = 1f, path = target.path, artPath = art?.path,
-                    bytes = target.length(), loudnessDb = if (addon == null && !fromSaavn) StreamResolver.loudnessDbFor(id) else null,
+                    bytes = target.length(), loudnessDb = if (addon == null && !fromSaavn && !com.opentune.data.ma.MusicAssistant.isMa(id)) StreamResolver.loudnessDbFor(id) else null,
                     source = addon?.provider ?: if (fromSaavn) "JioSaavn · 320 kbps" else null, bits = addon?.bits, sampleRate = addon?.sampleRate,
                 )
             }

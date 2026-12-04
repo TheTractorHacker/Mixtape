@@ -264,6 +264,16 @@ object LibraryStore {
         }
         // And in Spotify's Liked Songs, when Spotify is connected.
         com.opentune.data.spotify.SpotifyLikes.liked(song, liked)
+        // And as a favorite on Music Assistant, for its songs.
+        MaLikes.liked(song, liked)
+    }
+
+    /** Makes the Music Assistant songs in Liked exactly [favorites] (the server's), leaving other songs alone. */
+    fun replaceMaLiked(favorites: List<Song>) {
+        update { d ->
+            val others = d.liked.filterNot { it.videoId.startsWith("ma:") }
+            d.copy(liked = favorites.map(SongRef::of) + others)
+        }
     }
 
     // Every change to a playlist below is made here at once and, for one kept

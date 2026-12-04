@@ -71,13 +71,14 @@ class MainActivity : ComponentActivity() {
                 if (saver) preferRefreshRate(true, 60) else preferRefreshRate(ui.highRefreshRate, ui.refreshRateHz)
             }
             val song by vm.currentSong.collectAsState()
+            val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
             OpenTuneTheme(theme, artworkSeed = rememberArtworkSeed(song?.thumbnailUrl)) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     androidx.compose.foundation.layout.Box {
                     run {
                     // A fresh install's welcome comes first; Home, built after it, starts from the picks.
                     androidx.compose.animation.AnimatedContent(
-                        ui.welcome == WelcomeState.DUE,
+                        ui.welcome == WelcomeState.DUE || (maServer == null && !com.opentune.ui.welcome.MusicAssistantSession.skippedThisRun),
                         transitionSpec = {
                             if (ui.reduceAnimation) {
                                 androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) togetherWith

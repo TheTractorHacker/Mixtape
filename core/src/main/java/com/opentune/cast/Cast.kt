@@ -313,7 +313,7 @@ object Cast {
     }
 
     private fun describe(location: String): CastTarget? = runCatching {
-        val xml = Http.client.newCall(Request.Builder().url(location).build()).execute().use { it.body?.string().orEmpty() }
+        val xml = Http.client.newCall(Request.Builder().url(location).header(Http.LAN_HEADER, "1").build()).execute().use { it.body?.string().orEmpty() }
         val device = DlnaDescription.parse(xml, location) ?: return null
         CastTarget(device.id, device.name, CastTarget.Kind.DLNA, java.net.URI(location).host, dlna = device)
     }.getOrNull()

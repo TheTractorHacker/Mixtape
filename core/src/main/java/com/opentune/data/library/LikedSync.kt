@@ -68,6 +68,7 @@ object LikedSync {
 
     /** Syncs now, when signed in — unless one is running or just ran. */
     fun sync() {
+        MaLikes.sync()
         scope.launch {
             running.lock()
             try {

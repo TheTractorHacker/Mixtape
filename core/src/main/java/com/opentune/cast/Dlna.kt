@@ -143,6 +143,7 @@ class Dlna(
         val request = Request.Builder()
             .url(url)
             .header("SOAPACTION", "\"$service#$action\"")
+            .header(Http.LAN_HEADER, "1")
             .post(body.toRequestBody("text/xml; charset=\"utf-8\"".toMediaType()))
             .build()
         Http.client.newCall(request).execute().use { response ->

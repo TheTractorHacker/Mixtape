@@ -138,11 +138,13 @@ object Http {
     @Volatile var allowedHosts: () -> Set<String> = { emptySet() }
 
     private val yourServersOnly = okhttp3.Interceptor { chain ->
+        // Casting talks to a speaker or TV on the local network: a request marked for that may go to a private address.
+        val lan = chain.request().header(LAN_HEADER) != null
         fun check(url: okhttp3.HttpUrl) {
-            val ok = url.host in allowedHosts()
+            val ok = url.host in allowedHosts() || (lan && isPrivateAddress(url.host))
             if (!ok) throw java.io.IOException("Blocked: ${url.host} isn't one of your servers")
         }
-        var request = chain.request()
+        var request = chain.request().newBuilder().removeHeader(LAN_HEADER).build()
         var hops = 0
         while (true) {
             check(request.url)
@@ -164,6 +166,20 @@ object Http {
         @Suppress("UNREACHABLE_CODE") throw IllegalStateException()
     }
     private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+
+    /** Marks a request to a device on the local network (see [yourServersOnly]); removed before it is sent. */
+    const val LAN_HEADER = "X-Mixtape-Lan"
+
+    /** An IP literal in a private, loopback or link-local range. Names never count: they could point anywhere. */
+    internal fun isPrivateAddress(host: String): Boolean {
+        val v4 = Regex("""(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})""").matchEntire(host)
+        if (v4 != null) {
+            val (a, b) = v4.groupValues[1].toInt() to v4.groupValues[2].toInt()
+            return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || (a == 169 && b == 254)
+        }
+        val h = host.trim('[', ']').lowercase()
+        return h == "::1" || h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd")
+    }
 
     /** For the connect check only: the address being tried isn't saved, so it can't be on the list yet. */
     val connectClient: OkHttpClient by lazy { client.newBuilder().apply { interceptors().remove(yourServersOnly) }.followRedirects(true).followSslRedirects(true).build() }

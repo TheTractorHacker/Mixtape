@@ -70,13 +70,14 @@ object MusicAssistant {
         if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null)
     }
 
-    private val memoryClientId = java.util.UUID.randomUUID().toString()
+    private val memoryClientIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** A stable id for this install as a Music Assistant player, so the server keeps one player entry for it. */
-    fun clientId(): String {
-        val s = store ?: return memoryClientId
-        s.get(K_CLIENT)?.let { return it }
-        return java.util.UUID.randomUUID().toString().also { s.put(K_CLIENT, it) }
+    fun clientId(role: String = "player"): String {
+        val s = store ?: return memoryClientIds.getOrPut(role) { java.util.UUID.randomUUID().toString() }
+        val key = if (role == "player") K_CLIENT else "${K_CLIENT}_$role"
+        s.get(key)?.let { return it }
+        return java.util.UUID.randomUUID().toString().also { s.put(key, it) }
     }
 
     // ---- Ids ----------------------------------------------------------------------
@@ -136,6 +137,7 @@ object MusicAssistant {
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId)
                     _server.value = s
                     MaPlayback.warmUp()
+                    com.opentune.data.library.MaLikes.sync()
                     return@runCatching s
                 }
                 last = attempt.exceptionOrNull()
@@ -156,6 +158,13 @@ object MusicAssistant {
 
     /** A shuffled pick from the library: what plays on after a song when nothing else is queued. */
     suspend fun randomTracks(limit: Int = 25): List<Song> = tracks(limit = limit, orderBy = "random")
+
+    /** A track's length, which the WAV header for its stream needs. */
+    suspend fun durationMs(songId: String): Long {
+        val u = parseUri(songId) ?: throw IOException("Bad track id")
+        val track = call("music/tracks/get_track", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).obj()
+        return ((track["duration"].double() ?: 0.0) * 1000).toLong()
+    }
 
     suspend fun albums(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/albums/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ALBUM) }
