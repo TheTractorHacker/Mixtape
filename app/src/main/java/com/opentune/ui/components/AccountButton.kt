@@ -34,7 +34,7 @@ fun AccountButton(
     @Suppress("NAME_SHADOWING")
     val onClick: () -> Unit = if (menu != null) ({ menuOpen = true }) else onClick
     if (plain) {
-        WithUpdateDot {
+        androidx.compose.foundation.layout.Box {
             androidx.compose.foundation.layout.Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = "Settings", role = androidx.compose.ui.semantics.Role.Button, onClick = onClick),
                 contentAlignment = androidx.compose.ui.Alignment.Center,
@@ -46,7 +46,7 @@ fun AccountButton(
         }
         return
     }
-    WithUpdateDot {
+    androidx.compose.foundation.layout.Box {
         GlassIconButton(Icons.Rounded.Settings, "Settings", onClick) {
             val photo = account?.thumbnailUrl
             if (photo != null) Artwork(photo, Modifier.size(44.dp), CircleShape)

@@ -188,15 +188,11 @@ fun AppRoot(vm: PlayerViewModel) {
     // is rarely started afresh.
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    var update by remember { mutableStateOf<com.opentune.data.UpdateCheck.Release?>(null) }
+    val update: Unit? = null
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            com.opentune.data.Usage.active()
             com.opentune.ui.components.Support.usedToday(appContext)
             while (true) {
-                if (com.opentune.data.settings.AppSettings.ui.value.checkForUpdates && update == null) {
-                    update = com.opentune.data.UpdateCheck.checkIfDue(appContext)
-                }
                 com.opentune.data.config.RemoteConfig.refresh()
                 com.opentune.data.addons.AddonRefresh.refresh()
                 kotlinx.coroutines.delay(5 * 60 * 1000L)
@@ -228,13 +224,6 @@ fun AppRoot(vm: PlayerViewModel) {
         ) {
             invite?.let { com.opentune.ui.components.InviteCard(it, onDismiss = { askStar = false }) }
         }
-    }
-    update?.let { r ->
-        com.opentune.ui.settings.UpdateDialog(
-            r,
-            onDismiss = { update = null },
-            onNotNow = { shown -> com.opentune.data.UpdateCheck.skip(appContext, shown.version); update = null },
-        )
     }
 
     val entry by nav.currentBackStackEntryAsState()

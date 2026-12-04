@@ -387,7 +387,7 @@ fun HomeScreen(
                         if (onRecognize != null) {
                             GlassIconButton(Icons.Rounded.GraphicEq, "Name a song playing nearby", onRecognize, size = 48.dp)
                         }
-                        com.opentune.ui.components.WithUpdateDot {
+                        androidx.compose.foundation.layout.Box {
                             // The account menu (switch, add, manage, Settings) where the shell provides it.
                             val menu = com.opentune.ui.components.LocalAccountMenu.current
                             var menuOpen by remember { mutableStateOf(false) }

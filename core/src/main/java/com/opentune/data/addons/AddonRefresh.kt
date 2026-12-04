@@ -23,10 +23,9 @@ object AddonRefresh {
         val now = android.os.SystemClock.elapsedRealtime()
         if (!force && checkedAt?.let { now - it < INTERVAL } == true) return@withLock true
         withContext(Dispatchers.IO) {
-            val catalogOk = CommunityAddons.refresh(force)
             val manifestsOk = refreshInstalled(AddonStore.addons.value, force)
             checkedAt = now
-            catalogOk && manifestsOk
+            manifestsOk
         }
     }
 

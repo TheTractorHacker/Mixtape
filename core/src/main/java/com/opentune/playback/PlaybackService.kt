@@ -359,7 +359,6 @@ class PlaybackService : MediaLibraryService() {
                 .apply { volume = 0f; playWhenReady = false }
         }
         player.addListener(playerListener)
-        player.addAnalyticsListener(PipelineTelemetry)
 
         val effects = SoundEffects(player)
         soundEffects = effects
@@ -1245,7 +1244,6 @@ class PlaybackService : MediaLibraryService() {
             val threshold = minOf(30_000L, duration / 2)
             if (heard >= threshold) {
                 listenRecord = History.record(song, heard)
-                com.opentune.data.Usage.played()
             }
         }
     }

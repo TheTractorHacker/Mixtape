@@ -168,7 +168,6 @@ fun NavRow(
     val alpha = if (enabled) 1f else 0.45f
     SettingRow(title, summary = summary, icon = icon, enabled = enabled, onClick = onClick, leading = leading, trailing = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (dot) UpdateDot(Modifier.padding(end = 6.dp))
             if (value != null) {
                 Text(com.opentune.ui.theme.tr(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha))
             }
