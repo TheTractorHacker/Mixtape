@@ -22,11 +22,18 @@ object MaLikes {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val running = Mutex()
 
+    /** When each song was last liked or unliked here, so a read of the server's list that started before can't undo it. */
+    private val changedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     fun liked(song: Song, liked: Boolean) {
         if (!MusicAssistant.isMa(song.videoId)) return
+        changedAt[song.videoId] = System.currentTimeMillis()
         scope.launch {
-            runCatching { MusicAssistant.setFavorite(song.videoId, liked) }
-                .onFailure { Log.w(TAG, "Couldn't set the favorite on Music Assistant", it) }
+            // Under the same lock as [sync], so a sync that starts after this sees the server's new answer.
+            running.withLock {
+                runCatching { MusicAssistant.setFavorite(song.videoId, liked) }
+                    .onFailure { Log.w(TAG, "Couldn't set the favorite on Music Assistant", it) }
+            }
         }
     }
 
@@ -36,8 +43,10 @@ object MaLikes {
         scope.launch {
             running.withLock {
                 runCatching {
+                    val started = System.currentTimeMillis()
                     val favorites = MusicRepository.accountLikedSongs()
-                    LibraryStore.replaceMaLiked(favorites)
+                    // A song liked or unliked here while this was reading keeps what was just chosen.
+                    LibraryStore.replaceMaLiked(favorites) { id -> (changedAt[id] ?: 0L) >= started - 2_000L }
                 }.onFailure { Log.w(TAG, "Couldn't read the favorites from Music Assistant", it) }
             }
         }

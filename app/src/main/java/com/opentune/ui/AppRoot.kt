@@ -152,7 +152,8 @@ fun AppRoot(vm: PlayerViewModel) {
     val chromeUi by com.opentune.data.settings.AppSettings.ui.collectAsState()
     // Explore without a tab of its own lives on the Search page instead.
     val separateExplore = chromeUi.separateExplore
-    val dockTabs = remember(separateExplore) { if (separateExplore) Tab.entries.toList() else Tab.entries - Tab.EXPLORE }
+    // Explore (YouTube's charts and moods) and Podcasts have nothing to show from Music Assistant: Home and Library are the tabs.
+    val dockTabs = remember { Tab.entries - Tab.EXPLORE - Tab.PODCASTS }
     val chromeTabs = remember(dockTabs) { dockTabs.map { ChromeTab(it.label, it.icon, it.selectedIcon) } }
     // A page opened from inside the player (the artist, from a tap on their
     // name) folds the player away; back from that page opens the player

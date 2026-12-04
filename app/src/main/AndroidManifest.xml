@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Only to name a song playing nearby, and only after the person has agreed to Shazam being used for it. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Casting: finding TVs and speakers on the Wi-Fi. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
@@ -38,6 +40,7 @@
 
     <!-- Nothing here is required hardware. Television has its own app (:tv). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- Mixtape's own USB DAC driver (Bit-perfect output, direct driver). -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />

@@ -354,13 +354,8 @@ fun SettingsScreen(
                             GroupCard {
                                 cats.forEachIndexed { i, c ->
                                     if (i > 0) RowDivider()
-                                    // Audio sources sits on the main page, just above the sound settings.
-                                    if (c.key == "audio") {
-                                        NavRow("Audio sources", { sourcesOpen = true }, summary = audioSourcesSummary(), icon = Icons.Rounded.Extension)
-                                        RowDivider()
-                                    }
                                     val summary = if (c.key == "account") {
-                                        if (signedIn) account?.name ?: "Signed in to YouTube Music" else "Not signed in"
+                                        com.opentune.data.ma.MusicAssistant.server.collectAsState().value?.url?.substringAfter("://")?.let { com.opentune.i18n.Tr.f("Connected to {0}", it) } ?: "Not connected"
                                     } else {
                                         c.summary
                                     }
@@ -1511,6 +1506,17 @@ private fun settingsSections(
         Section(
             "Your music server",
             listOfNotNull(
+                Entry("Name songs with Shazam", "shazam recognize identify listen microphone name that song privacy") {
+                    val allowed by com.opentune.data.recognize.RecognizeConsent.allowed.collectAsState()
+                    LaunchedEffect(Unit) { com.opentune.data.recognize.RecognizeConsent.init(context) }
+                    ToggleRow(
+                        "Name songs with Shazam",
+                        allowed,
+                        { com.opentune.data.recognize.RecognizeConsent.set(context, it) },
+                        summary = "Listens through the microphone when you tap it and sends a short audio fingerprint to Shazam. Off by default: the only thing here that talks to anyone but your server.",
+                        icon = Icons.Rounded.GraphicEq,
+                    )
+                },
                 Entry("Music Assistant", "music assistant ma server token connect disconnect home assistant") {
                     val connected = maServer
                     ServiceRow(
@@ -1525,12 +1531,12 @@ private fun settingsSections(
                         chevron = false,
                     )
                 },
-                Entry("Music server", "subsonic navidrome gonic airsonic jellyfin flac lossless server sign out disconnect") {
+                Entry("Music server", "subsonic navidrome gonic airsonic jellyfin flac lossless server sign out disconnect second other optional") {
                     val connected = musicServer
                     ServiceRow(
-                        ServiceKind.Server, "Music server",
+                        ServiceKind.Server, "Subsonic server (optional)",
                         connectedAs = connected?.let { com.opentune.i18n.Tr.f("{0} on {1}", it.user, it.url.substringAfter("://")) },
-                        detail = if (connected == null) "Stream your own FLAC and hi-res files from any Subsonic server" else "Streams stored files as they are",
+                        detail = if (connected == null) "Not needed for Music Assistant. Add a Subsonic server (Navidrome, Gonic…) as a second, separate source" else "A second source, next to Music Assistant. Streams stored files as they are",
                         onClick = { serverDialog = true },
                         actions = listOf(
                             ServiceAction("Sign in again") { serverDialog = true },

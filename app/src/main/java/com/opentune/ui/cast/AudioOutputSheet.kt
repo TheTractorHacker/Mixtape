@@ -66,7 +66,8 @@ fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -
             OutputRow(
                 icon = Icons.Rounded.Speaker,
                 title = "Speakers",
-                subtitle = "Music Assistant players, one or several together",
+                subtitle = com.opentune.data.ma.MaRemote.now.collectAsState().value?.let { "Controlling ${it.name}" } ?: "Music Assistant players, one or several together",
+                selected = com.opentune.data.ma.MaRemote.now.collectAsState().value != null,
                 chevron = true,
             ) { haptics.tick(); onSpeakers() }
             OutputRow(

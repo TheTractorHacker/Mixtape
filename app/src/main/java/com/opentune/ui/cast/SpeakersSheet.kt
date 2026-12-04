@@ -50,8 +50,8 @@ fun SpeakersSheet(
     startIndex: Int,
     positionMs: () -> Long,
     onDismiss: () -> Unit,
-    /** Called once the speakers have the music, so this phone can stop playing it. */
-    onSent: () -> Unit,
+    /** Called once the speakers have the music, with the one that leads and the names, so this phone can stop playing it and become the remote. */
+    onSent: (leaderId: String, names: String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var speakers by remember { mutableStateOf<List<MaSpeakers.Speaker>?>(null) }
@@ -106,9 +106,11 @@ fun SpeakersSheet(
                 onClick = {
                     busy = true; error = null
                     val position = positionMs()
+                    val ids = picked.toList()
+                    val names = speakers.orEmpty().filter { it.id in ids }.joinToString(" + ") { it.name }
                     scope.launch {
-                        runCatching { MaSpeakers.playOn(picked.toList(), songs, startIndex, position) }
-                            .onSuccess { onSent(); onDismiss() }
+                        runCatching { MaSpeakers.playOn(ids, songs, startIndex, position) }
+                            .onSuccess { onSent(ids.first(), names); onDismiss() }
                             .onFailure { error = it.message ?: "Couldn't start playback on the speaker" }
                         busy = false
                     }

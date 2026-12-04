@@ -118,13 +118,41 @@ fun RecognizeScreen(contentPadding: PaddingValues, onPlay: (Song) -> Unit, onBac
         denied = !ok
         if (ok) Recognizer.start(context)
     }
-    fun listen() {
-        haptics.press()
+    val consent by com.opentune.data.recognize.RecognizeConsent.allowed.collectAsState()
+    LaunchedEffect(Unit) { com.opentune.data.recognize.RecognizeConsent.init(context) }
+    var askConsent by remember { mutableStateOf(false) }
+    fun startNow() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             Recognizer.start(context)
         } else {
             ask.launch(Manifest.permission.RECORD_AUDIO)
         }
+    }
+    fun listen() {
+        haptics.press()
+        if (!consent) { askConsent = true; return }
+        startNow()
+    }
+    if (askConsent) {
+        com.opentune.ui.components.FloatingDialog(
+            onDismissRequest = { askConsent = false },
+            title = { Text("Use Shazam to name songs?") },
+            text = {
+                Text(
+                    "To name a song, Mixtape listens through the microphone and sends a short audio fingerprint (not a recording) to Shazam's servers. " +
+                        "That is the only thing in Mixtape that talks to anyone other than your own server, and only when you tap Listen. " +
+                        "You can turn it off again in Settings.",
+                )
+            },
+            confirmButton = {
+                com.opentune.ui.components.SheetButton("Allow", onClick = {
+                    com.opentune.data.recognize.RecognizeConsent.set(context, true)
+                    askConsent = false
+                    startNow()
+                })
+            },
+            dismissButton = { com.opentune.ui.components.SheetButton("Not now", onClick = { askConsent = false }, closes = true) },
+        )
     }
     LaunchedEffect(state) { if (state is Recognizer.State.Found) haptics.pattern(Haptics.Pattern.DONE) }
     // Opened from the widget or the Quick Settings tile: listening starts straight away.

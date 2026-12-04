@@ -44,6 +44,7 @@ object Shazam {
             .url(url)
             .header("User-Agent", "Dalvik/2.1.0 (Linux; U; Android 14; Pixel 8 Build/UQ1A.240205.004)")
             .header("Content-Language", "en_US")
+            .header(Http.ALLOW_HEADER, "amp.shazam.com")
             .post(body.toString().toRequestBody("application/json".toMediaType()))
             .build()
         Http.client.newCall(request).execute().use { response ->

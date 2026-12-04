@@ -345,8 +345,8 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Shortcut(
                         Icons.Rounded.Dns,
-                        "Other server",
-                        server?.let { it.url.substringAfter("://") } ?: "Add a Subsonic server",
+                        "Subsonic server",
+                        server?.let { it.url.substringAfter("://") } ?: "Optional second source",
                         nav.server,
                         Modifier.weight(1f),
                     )

@@ -119,6 +119,10 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
         if (eq.balance != 0f) add("Balance")
     }
 
+    // Music Assistant sends raw PCM, so the stream the player sees says nothing about the file; the file's own format does.
+    val maFile = source?.provider?.takeIf { it.startsWith("Music Assistant") }?.let { it.substringAfter("· ", "").trim().ifEmpty { null } }
+    val rawPcm = codec.equals("RAW", ignoreCase = true) || format?.mime == "audio/raw"
+
     val stages = listOf(
         Stage(
             Icons.Rounded.Description, "Track info",
@@ -126,22 +130,27 @@ fun SignalPathDialog(format: AudioFormatInfo?, onDismiss: () -> Unit, song: com.
             content = {
                 TrackInfo(
                     source = source?.provider?.removePrefix("YouTube · ") ?: "Waiting for the stream",
-                    specs = listOfNotNull(
+                    specs = if (maFile != null) listOfNotNull(
+                        maFile,
+                        source?.bits?.let { "$it-bit" },
+                        source?.sampleRate?.let(::khz),
+                        source?.kbps?.takeIf { it > 0 }?.let { com.opentune.i18n.Tr.f("{0} kbps", it) },
+                    ) else listOfNotNull(
                         codec,
                         if (isLossless) bits?.let { "$it-bit" } else null,
                         rate?.let(::khz),
                         kbps?.takeIf { it > 0 }?.let { com.opentune.i18n.Tr.f("{0} kbps", it) },
                         channels?.let(::channelLabel),
                     ),
-                    pcmKbps = pcmKbps,
-                    picked = source?.selectionDetail,
+                    pcmKbps = if (maFile != null) null else pcmKbps,
+                    picked = if (maFile != null) "The file as stored on your server. It reaches the phone as 16-bit/44.1 kHz PCM." else source?.selectionDetail,
                 )
             },
         ),
         Stage(
             Icons.Rounded.Memory, "Decoder",
             listOfNotNull(
-                "Decoder Name" to (pipe.decoderName ?: if (pipe.offload) "Hardware offload" else "Starting…"),
+                "Decoder Name" to (pipe.decoderName ?: if (pipe.offload) "Hardware offload" else if (rawPcm) "None needed (raw PCM)" else "Starting…"),
                 pipe.decoderOutput?.let { "Format" to it },
             ),
         ),

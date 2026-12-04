@@ -62,6 +62,8 @@ object Recognizer {
     @SuppressLint("MissingPermission")
     fun start(context: Context) {
         init(context)
+        RecognizeConsent.init(context)
+        if (!RecognizeConsent.allowed.value) { _state.value = State.Failed("Naming songs is off. Turn it on to listen"); return }
         if (job?.isActive == true) return
         _state.value = State.Listening(0f, 0f)
         job = scope.launch {

@@ -141,11 +141,13 @@ object Http {
         // Casting talks to a speaker or TV on the local network: a request marked for that may go to a private address.
         val lan = chain.request().header(LAN_HEADER) != null
         val lanHost = chain.request().url.host
+        // A feature the user starts and agreed to (naming a song) may reach its one service, that host only.
+        val onRequest = chain.request().header(ALLOW_HEADER)?.takeIf { it in REQUEST_HOSTS }
         fun check(url: okhttp3.HttpUrl) {
-            val ok = url.host in allowedHosts() || (lan && url.host == lanHost && isPrivateAddress(url.host))
+            val ok = url.host in allowedHosts() || (lan && url.host == lanHost && isPrivateAddress(url.host)) || (onRequest != null && url.host == onRequest)
             if (!ok) throw java.io.IOException("Blocked: ${url.host} isn't one of your servers")
         }
-        var request = chain.request().newBuilder().removeHeader(LAN_HEADER).build()
+        var request = chain.request().newBuilder().removeHeader(LAN_HEADER).removeHeader(ALLOW_HEADER).build()
         var hops = 0
         while (true) {
             check(request.url)
@@ -170,6 +172,12 @@ object Http {
 
     /** Marks a request to a device on the local network (see [yourServersOnly]); removed before it is sent. */
     const val LAN_HEADER = "X-Mixtape-Lan"
+
+    /** Names the one outside host a request may reach, if it is on [REQUEST_HOSTS]; removed before it is sent. */
+    const val ALLOW_HEADER = "X-Mixtape-Allow"
+
+    /** The only outside services any feature may ask for, each only when the user has agreed to it. */
+    val REQUEST_HOSTS = setOf("amp.shazam.com")
 
     /**
      * A private-network IP literal, for casting to a speaker or TV on the local network. Names never count

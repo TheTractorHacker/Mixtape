@@ -225,6 +225,8 @@ class PlayerActions(
     val moveIndex: (Int, Int) -> Unit = { _, _ -> },
     val openTogether: () -> Unit = {},
     val openEqualizer: () -> Unit = {},
+    /** Starts [songs] on this phone at [index], [positionMs] in (the music coming back from a speaker). */
+    val playQueue: (List<Song>, Int, Long) -> Unit = { _, _, _ -> },
 )
 
 @Composable
@@ -276,6 +278,7 @@ fun PlayerScreen(
             moveIndex = vm::moveQueueItem,
             openTogether = onTogether,
             openEqualizer = onEqualizer,
+            playQueue = { songs, index, position -> vm.playAll(songs, index, source = "Speaker"); vm.seekTo(position) },
         )
     }
     PlayerLayout(
@@ -349,6 +352,7 @@ fun PlayerLayout(
     var showCast by remember { mutableStateOf(false) }
     var showOutput by remember { mutableStateOf(false) }
     var showSpeakers by remember { mutableStateOf(false) }
+    var showRemote by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
@@ -1430,14 +1434,22 @@ fun PlayerLayout(
             onDismiss = { showOutput = false },
             onCast = { showOutput = false; showCast = true },
             onPipeline = { showOutput = false; showSignal = true },
-            onSpeakers = { showOutput = false; showSpeakers = true },
+            onSpeakers = { showOutput = false; if (com.opentune.data.ma.MaRemote.now.value != null) showRemote = true else showSpeakers = true },
         )
         if (showSpeakers) com.opentune.ui.cast.SpeakersSheet(
             songs = state.queue,
             startIndex = state.currentIndex.coerceAtLeast(0),
             positionMs = position,
             onDismiss = { showSpeakers = false },
-            onSent = { if (state.isPlaying) actions.togglePlay() },
+            onSent = { leader, names ->
+                if (state.isPlaying) actions.togglePlay()
+                com.opentune.data.ma.MaRemote.start(leader, names)
+                showRemote = true
+            },
+        )
+        if (showRemote) com.opentune.ui.cast.RemoteSheet(
+            onDismiss = { showRemote = false },
+            onPlayHere = { songs, index, position -> actions.playQueue(songs, index, position) },
         )
         if (showCast) com.opentune.ui.cast.CastSheet(onDismiss = { showCast = false })
         if (showSleep) SleepTimerDialog(onDismiss = { showSleep = false })
@@ -1449,7 +1461,7 @@ fun PlayerLayout(
                 asPage = true,
                 tools = { close ->
                     MenuRow(Icons.Rounded.Route, "Signal path") { close(); showSignal = true }
-                    MenuRow(Icons.Rounded.Speaker, "Play on speakers") { close(); showSpeakers = true }
+                    MenuRow(Icons.Rounded.Speaker, com.opentune.data.ma.MaRemote.now.value?.let { "Control ${it.name}" } ?: "Play on speakers") { close(); if (com.opentune.data.ma.MaRemote.now.value != null) showRemote = true else showSpeakers = true }
                     MenuRow(Icons.Rounded.Bedtime, sleepLabel ?: "Sleep timer") { close(); showSleep = true }
                     MenuRow(Icons.Rounded.Tune, "Lyrics offset") { close(); showOffset = true }
                     MenuRow(if (state.ui.lyricsPreview) Icons.Rounded.SubtitlesOff else Icons.Rounded.Subtitles, if (state.ui.lyricsPreview) "Hide lyrics preview" else "Show lyrics preview") {
@@ -1569,18 +1581,26 @@ private fun RowScope.TitleRow(song: Song, liked: Boolean, onLike: () -> Unit, on
             else MaterialTheme.typography.titleMedium,
         )
     }
-    Spacer(Modifier.width(10.dp))
+    Spacer(Modifier.width(4.dp))
     if (apple) StarButton(liked, onLike) else HeartButton(liked, onLike)
-    Spacer(Modifier.width(10.dp))
+    // Each button's touch area is wider than the disc you see (56dp round a 46dp disc), so a tap that lands a
+    // little off, or between the heart and the three dots, still reaches one of them.
     Box(
-        Modifier.size(46.dp).clip(CircleShape)
-            .background(if (apple) Color.White.copy(alpha = 0.14f) else LocalContentColor.current.copy(alpha = PLAYER_BUTTON_TINT))
-            .clickable(onClick = onMore),
+        Modifier.size(PLAYER_BUTTON_TOUCH).clip(CircleShape).clickable(onClickLabel = "More", onClick = onMore),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Rounded.MoreHoriz, "More", Modifier.size(if (apple) 24.dp else 26.dp))
+        Box(
+            Modifier.size(46.dp).clip(CircleShape)
+                .background(if (apple) Color.White.copy(alpha = 0.14f) else LocalContentColor.current.copy(alpha = PLAYER_BUTTON_TINT)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.MoreHoriz, "More", Modifier.size(if (apple) 24.dp else 26.dp))
+        }
     }
 }
+
+/** The touch area of the like and more buttons beside the title, wider than the 46dp disc drawn in it. */
+private val PLAYER_BUTTON_TOUCH = 56.dp
 
 @Composable
 private fun TitleRow(song: Song, liked: Boolean, onLike: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
@@ -1626,10 +1646,12 @@ internal fun TitleFlight(
             }
         },
     ) {
-        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).graphicsLayer { alpha = 1f - side(q()) }, verticalAlignment = Alignment.CenterVertically) {
+        // Two copies cross-fade; the one you can see sits on top, so a tap never lands on the invisible one.
+        val compactOnTop by remember { androidx.compose.runtime.derivedStateOf { side(q()) >= 0.5f } }
+        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).zIndex(if (compactOnTop) 0f else 1f).graphicsLayer { alpha = 1f - side(q()) }, verticalAlignment = Alignment.CenterVertically) {
             TitleRow(song, liked, onLike = onLike, onMore = onMore, compact = false)
         }
-        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).graphicsLayer { alpha = side(q()) }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().align(Alignment.CenterStart).zIndex(if (compactOnTop) 1f else 0f).graphicsLayer { alpha = side(q()) }, verticalAlignment = Alignment.CenterVertically) {
             TitleRow(song, liked, onLike = onLike, onMore = onMore, compact = true)
         }
     }
@@ -1648,7 +1670,7 @@ private fun StarButton(liked: Boolean, onClick: () -> Unit) {
         pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 500f))
     }
     Box(
-        Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+        Modifier.size(PLAYER_BUTTON_TOUCH).clip(CircleShape)
             .clickable(indication = com.opentune.ui.components.FocusRing(CircleShape), interactionSource = null) {
                 haptics.pattern(if (liked) com.opentune.ui.components.Haptics.Pattern.OFF else com.opentune.ui.components.Haptics.Pattern.LIKE)
                 if (!liked) pops++
@@ -1656,9 +1678,11 @@ private fun StarButton(liked: Boolean, onClick: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(if (liked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-            if (liked) "Remove from Liked" else "Favourite", Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
-            tint = if (liked) Color(0xFFFA2D48) else LocalContentColor.current)
+        Box(Modifier.size(46.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(if (liked) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                if (liked) "Remove from Liked" else "Favourite", Modifier.size(24.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                tint = if (liked) Color(0xFFFA2D48) else LocalContentColor.current)
+        }
     }
 }
 
@@ -1687,16 +1711,19 @@ private fun HeartButton(liked: Boolean, onClick: () -> Unit) {
         burst.animateTo(1f, tween(720, easing = androidx.compose.animation.core.LinearEasing))
     }
     val burstColors = listOf(Color(0xFFFF4D6D), Color(0xFFFF8FA3), Color(0xFFFFC2D1), MaterialTheme.colorScheme.primary)
-    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.size(PLAYER_BUTTON_TOUCH).clip(CircleShape)
+            .clickable(interactionSource = interactions, indication = com.opentune.ui.components.FocusRing(CircleShape)) {
+                haptics.pattern(if (liked) com.opentune.ui.components.Haptics.Pattern.OFF else com.opentune.ui.components.Haptics.Pattern.LIKE)
+                if (!liked && !still) bursts++
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             Modifier.size(46.dp).graphicsLayer { scaleX = scale; scaleY = scale }
                 // A wash of the player's own ink, so the song's colour shows through rather than a grey disc.
-                .clip(CircleShape).background(LocalContentColor.current.copy(alpha = PLAYER_BUTTON_TINT))
-                .clickable(interactionSource = interactions, indication = com.opentune.ui.components.FocusRing(CircleShape)) {
-                    haptics.pattern(if (liked) com.opentune.ui.components.Haptics.Pattern.OFF else com.opentune.ui.components.Haptics.Pattern.LIKE)
-                    if (!liked && !still) bursts++
-                    onClick()
-                },
+                .clip(CircleShape).background(LocalContentColor.current.copy(alpha = PLAYER_BUTTON_TINT)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

@@ -117,7 +117,7 @@ fun SettingRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(com.opentune.ui.theme.tr(title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha), modifier = Modifier.weight(1f, fill = false))
-                    if (beta) BetaTag(Modifier.padding(start = 8.dp))
+                    // No "Beta" tags: every setting shown is meant to be used.
                 }
                 if (!summary.isNullOrBlank()) {
                     Text(

@@ -68,3 +68,19 @@ class HttpLanTest {
         org.junit.Assert.assertFalse(lan?.message, lan?.message?.startsWith("Blocked:") == true)
     }
 }
+
+class HttpRequestHostTest {
+    @org.junit.Test fun aRequestMayNameOneListedOutsideHostAndNoOther() {
+        Http.allowedHosts = { emptySet() }
+        fun blocked(url: String, allow: String?): Boolean {
+            val b = Request.Builder().url(url).apply { if (allow != null) header(Http.ALLOW_HEADER, allow) }.build()
+            val e = runCatching { Http.client.newBuilder().connectTimeout(1, java.util.concurrent.TimeUnit.SECONDS).build().newCall(b).execute().close() }.exceptionOrNull()
+            return e?.message?.startsWith("Blocked:") == true
+        }
+        // No header: refused. A host not on the list: refused even when named. (The listed host going through isn't
+        // tried here: that would be a real connection to the outside from the test run.)
+        org.junit.Assert.assertTrue(blocked("https://amp.shazam.com/x", null))
+        org.junit.Assert.assertTrue(blocked("https://evil.example/x", "evil.example"))
+        org.junit.Assert.assertTrue(blocked("https://api.spotify.com/x", "amp.shazam.com"))
+    }
+}

@@ -269,10 +269,13 @@ object LibraryStore {
     }
 
     /** Makes the Music Assistant songs in Liked exactly [favorites] (the server's), leaving other songs alone. */
-    fun replaceMaLiked(favorites: List<Song>) {
+    fun replaceMaLiked(favorites: List<Song>, keepLocal: (String) -> Boolean = { false }) {
         update { d ->
             val others = d.liked.filterNot { it.videoId.startsWith("ma:") }
-            d.copy(liked = favorites.map(SongRef::of) + others)
+            // Songs whose like was just changed here stay as they are now, whatever the server said a moment ago.
+            val local = d.liked.filter { it.videoId.startsWith("ma:") && keepLocal(it.videoId) }
+            val fromServer = favorites.filterNot { keepLocal(it.videoId) }.map(SongRef::of)
+            d.copy(liked = local + fromServer + others)
         }
     }
 
