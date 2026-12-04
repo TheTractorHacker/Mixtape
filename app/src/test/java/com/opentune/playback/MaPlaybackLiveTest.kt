@@ -55,6 +55,36 @@ class MaPlaybackLiveTest {
         MaPlayback.stop()
     }
 
+    /** The skip: the server's audio stops partway through (a dropped connection, a stream that ends early) and the song must carry on, not end. */
+    @Test fun aStreamCutOffMidSongResumesWhereItStopped() {
+        assumeTrue(url != null && token != null)
+        Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
+        runBlocking { MusicAssistant.connect(url!!, token!!).getOrThrow() }
+        val song = runBlocking { MusicAssistant.tracks(limit = 1) }.first()
+        val source = MaStreamDataSource()
+        val length = source.open(DataSpec(maTrackUri(song.videoId)))
+        val pcm = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(32 * 1024)
+        fun take(limit: Long) { var t = 0L; while (t < limit) { val n = source.read(buf, 0, buf.size); if (n < 0) break; pcm.write(buf, 0, n); t += n } }
+        take(4L * 176_400 + 12_345)   // an odd number of bytes in, not on a second or a sample
+        MaPlayback.stop()   // the server stops sending: what a drop looks like from here
+        take(Long.MAX_VALUE)
+        source.close()
+        val got = pcm.size().toLong()
+        // The test file is a steady tone, so no sample may be far from the one before it: a repeated or missing
+        // stretch at the join would jump. (The first 4 seconds after the header are checked along with the rest.)
+        val b = java.nio.ByteBuffer.wrap(pcm.toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        var biggest = 0; var prev = 0
+        b.position(44 + 2 * 44_100 * 4)   // skip the encoder's start-up
+        while (b.remaining() >= 4 && b.position() < b.limit() - 3 * 176_400) {
+            val l = b.getShort().toInt(); b.getShort()
+            biggest = maxOf(biggest, kotlin.math.abs(l - prev)); prev = l
+        }
+        assertTrue("a jump of $biggest between two samples: audio was repeated or lost at the join", biggest < 1_500)
+        assertTrue("got $got of $length: the song ended ${(length - got) / 176_400.0}s early", kotlin.math.abs(length - got) < 176_400)
+        MaPlayback.stop()
+    }
+
     @Test fun aSongPlayedOnceReplaysFromThePhoneWithTheServerGone() {
         assumeTrue(url != null && token != null)
         Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }

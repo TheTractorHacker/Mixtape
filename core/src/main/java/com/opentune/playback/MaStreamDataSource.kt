@@ -41,6 +41,11 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
 
     /** Bytes still owed to reach the length declared at open. */
     private var owed = 0L
+    private var mediaUri = ""
+    private var totalBytes = 0L
+    private var resumes = 0
+    /** Bytes of the restarted stream to throw away: it restarts on a whole sample, the player may have stopped between two. */
+    private var discard = 0
 
     override fun open(dataSpec: DataSpec): Long {
         val songId = maSongIdOf(dataSpec.uri) ?: throw IOException("Not a Music Assistant track")
@@ -57,6 +62,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         val pcmFrom = (position - header.size).coerceAtLeast(0) and 3L.inv()
         val startMs = pcmFrom * 1000 / MaPlayback.BYTES_PER_SECOND
         stream = MaPlayback.play(mediaUri, startMs)
+        this.mediaUri = mediaUri; totalBytes = total; resumes = 0; discard = 0
         owed = total - position
         transferStarted(dataSpec)
         return total - position
@@ -72,7 +78,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
             owed -= n
             return n
         }
-        val n = stream?.read(buffer, offset, length, READ_TIMEOUT_MS) ?: return C.RESULT_END_OF_INPUT
+        val n = readStream(buffer, offset, length)
         if (n < 0) {
             // The server's audio can end a few thousand bytes short of the length it was declared to have;
             // a second at most is made up with silence so the cache holds the whole track, not all but its tail.
@@ -90,6 +96,48 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         return n
     }
 
+    /**
+     * Audio from the server. If it stops partway through the song (the connection dropped, the stream ended
+     * early, nothing arrived for too long) the stream is reopened at the byte where it stopped and the song
+     * goes on, rather than ending there and the player moving on to the next one.
+     */
+    private fun readStream(buffer: ByteArray, offset: Int, length: Int): Int {
+        while (true) {
+            val s = stream ?: return -1
+            val n = try { s.read(buffer, offset, length, READ_TIMEOUT_MS) } catch (e: IOException) {
+                if (!resume()) throw e
+                continue
+            }
+            if (n < 0) {
+                if (owed > RESUME_IF_SHORT_BY_BYTES && resume()) continue
+                return -1
+            }
+            if (discard > 0) {
+                val d = minOf(discard, n)
+                discard -= d
+                if (d == n) continue
+                System.arraycopy(buffer, offset + d, buffer, offset, n - d)
+                return n - d
+            }
+            return n
+        }
+    }
+
+    /** Asks the server to play the track again from where this source has got to. False once it has tried enough. */
+    private fun resume(): Boolean {
+        if (resumes >= MAX_RESUMES) return false
+        resumes++
+        val delivered = (totalBytes - owed - header.size).coerceAtLeast(0)
+        // The server restarts on a whole second, so start at the second the player had reached and throw
+        // away what it had already been given of it; nothing is played twice or left out.
+        val second = delivered / MaPlayback.BYTES_PER_SECOND
+        return try {
+            stream = MaPlayback.play(mediaUri, second * 1000)
+            discard = (delivered - second * MaPlayback.BYTES_PER_SECOND).toInt()
+            true
+        } catch (e: IOException) { false }
+    }
+
     override fun getUri(): Uri? = uri
 
     override fun close() {
@@ -105,7 +153,13 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         override fun createDataSource() = MaStreamDataSource()
     }
 
-    private companion object { const val READ_TIMEOUT_MS = 20_000L; const val MAX_PAD_BYTES = 176_400L }
+    private companion object {
+        const val READ_TIMEOUT_MS = 20_000L
+        const val MAX_PAD_BYTES = 176_400L
+        /** An end this far short of the declared length is a drop, not the real end of the track. */
+        const val RESUME_IF_SHORT_BY_BYTES = 3 * 176_400L
+        const val MAX_RESUMES = 3
+    }
 }
 
 /** The 44-byte header of a 44.1 kHz, 16-bit stereo PCM WAV holding [dataBytes] of audio. */
