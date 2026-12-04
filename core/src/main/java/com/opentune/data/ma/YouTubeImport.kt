@@ -18,7 +18,9 @@ import kotlinx.coroutines.withContext
  */
 object YouTubeImport {
     data class Progress(val done: Int, val total: Int, val matched: Int)
-    data class Outcome(val plays: Int, val historySongs: Int, val favorites: Int, val unmatchedSongs: Int)
+    data class Outcome(val plays: Int, val historySongs: Int, val favorites: Int, val missing: List<String>) {
+        val unmatchedSongs get() = missing.size
+    }
 
     /** Songs looked up at most, most-played first, so a huge history stays quick. */
     private const val MAX_LOOKUPS = 2_500
@@ -59,7 +61,8 @@ object YouTubeImport {
             if (runCatching { MusicAssistant.setFavorite(s.videoId, true) }.isSuccess) hearts++
         }
         if (hearts > 0) com.opentune.data.library.MaLikes.sync()
-        Outcome(added, records.map { it.videoId }.distinct().size, hearts, ordered.count { found[it] == null })
+        Outcome(added, records.map { it.videoId }.distinct().size, hearts,
+            ordered.filter { found[it] == null }.map { k -> sample.getValue(k).let { e -> if (e.artist.isBlank()) e.title else "${e.title} — ${e.artist}" } })
     }
 
     private suspend fun find(title: String, artist: String): Song? {

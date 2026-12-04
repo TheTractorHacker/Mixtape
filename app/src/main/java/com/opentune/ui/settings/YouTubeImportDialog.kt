@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +68,14 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                 when {
                     o != null -> {
                         Text("Done. ${o.plays} plays of ${o.historySongs} songs added to your history, ${o.favorites} songs hearted on Music Assistant. ${o.unmatchedSongs} songs weren't in your Music Assistant library.")
+                        if (o.missing.isNotEmpty()) {
+                            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                            Text("Not in Music Assistant:", style = MaterialTheme.typography.labelLarge)
+                            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                                o.missing.forEach { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp)) }
+                            }
+                            SheetButton("Copy this list", onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(o.missing.joinToString("\n"))) })
+                        }
                     }
                     p != null -> {
                         Text("Matching songs against your Music Assistant library: ${p.done} of ${p.total} (${p.matched} found)")
