@@ -169,17 +169,18 @@ object Subsonic {
     /** A credential-free cover address for a [Song.thumbnailUrl]. */
     fun coverRef(coverId: String?): String? = coverId?.takeIf { it.isNotBlank() }?.let { "$COVER_PREFIX$it" }
 
-    fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true
+    fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true || com.opentune.data.ma.MusicAssistant.isCoverRef(url)
 
     /** The real cover URL for a [coverRef], at [size] pixels, or the input unchanged. */
     fun resolveCover(url: String?, size: Int = 600): String? {
+        if (com.opentune.data.ma.MusicAssistant.isCoverRef(url)) return com.opentune.data.ma.MusicAssistant.resolveCover(url, size)
         if (!isCoverRef(url)) return url
         val s = _server.value ?: return null
         return url(s, "getCoverArt", "id" to url!!.removePrefix(COVER_PREFIX), "size" to size.toString()).toString()
     }
 
     /** The configured server's host, the only one covers are fetched from besides YouTube's. */
-    fun host(): String? = _server.value?.url?.toHttpUrlOrNull()?.host
+    fun host(): String? = com.opentune.data.ma.MusicAssistant.host() ?: _server.value?.url?.toHttpUrlOrNull()?.host
 
     // ---- Requests ---------------------------------------------------------------
 

@@ -43,6 +43,9 @@ data class Collection(
 )
 
 /** A playlist as it stands on the server, read to bring a linked playlist up to date. */
+/** Kept for the screens that still catch it; Music Assistant never raises it. */
+class LibrarySignedOut : Exception("Not signed in")
+
 class RemotePlaylist(val title: String, val privacy: PlaylistPrivacy?, val songs: List<Song>)
 
 /**

@@ -471,6 +471,8 @@ private fun settingsSections(
     var bitPerfectSheet by remember { mutableStateOf(false) }
     var lastFmDialog by remember { mutableStateOf(false) }
     var serverDialog by remember { mutableStateOf(false) }
+    var maDialog by remember { mutableStateOf(false) }
+    val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     var listenBrainzDialog by remember { mutableStateOf(false) }
     var sponsorBlockDialog by remember { mutableStateOf(false) }
     var showWhatsNew by remember { mutableStateOf(false) }
@@ -572,6 +574,7 @@ private fun settingsSections(
     if (lyricsSourcesDialog) LyricsSourcesDialog(onDismiss = { lyricsSourcesDialog = false })
     if (lastFmDialog) LastFmDialog(onDismiss = { lastFmDialog = false })
     if (serverDialog) ServerDialog(onDismiss = { serverDialog = false })
+    if (maDialog) MaServerDialog(onDismiss = { maDialog = false })
     if (listenBrainzDialog) ListenBrainzDialog(onDismiss = { listenBrainzDialog = false })
     if (sponsorBlockDialog) SponsorBlockDialog(onDismiss = { sponsorBlockDialog = false })
     if (showWhatsNew) com.opentune.ui.components.WhatsNewSheet(
@@ -1680,6 +1683,20 @@ private fun settingsSections(
         Section(
             "Your music server",
             listOfNotNull(
+                Entry("Music Assistant", "music assistant ma server token connect disconnect home assistant") {
+                    val connected = maServer
+                    ServiceRow(
+                        ServiceKind.Server, "Music Assistant",
+                        connectedAs = connected?.let { it.url.substringAfter("://") },
+                        detail = if (connected == null) "Connect your Music Assistant server: Mixtape's music source" else "Your library, playlists and favorites",
+                        onClick = { maDialog = true },
+                        actions = listOf(
+                            ServiceAction("Change server") { maDialog = true },
+                            ServiceAction("Disconnect", danger = true) { com.opentune.data.ma.MusicAssistant.disconnect() },
+                        ),
+                        chevron = false,
+                    )
+                },
                 Entry("Music server", "subsonic navidrome gonic airsonic jellyfin flac lossless server sign out disconnect") {
                     val connected = musicServer
                     ServiceRow(
