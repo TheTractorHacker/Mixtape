@@ -50,9 +50,9 @@ class HttpRedirectTest {
 
 class HttpLanTest {
     @org.junit.Test fun onlyPrivateAddressLiteralsCountAsLocal() {
-        for (ok in listOf("10.0.0.4", "192.168.1.20", "172.16.5.5", "172.31.0.1", "127.0.0.1", "169.254.1.1", "[::1]", "fd12::1"))
+        for (ok in listOf("10.0.0.4", "192.168.1.20", "172.16.5.5", "172.31.0.1", "[fd12::1]", "fc00::5"))
             org.junit.Assert.assertTrue(ok, Http.isPrivateAddress(ok))
-        for (no in listOf("8.8.8.8", "172.32.0.1", "172.15.0.1", "example.com", "evil.10.0.0.4", "192.169.0.1"))
+        for (no in listOf("8.8.8.8", "172.32.0.1", "172.15.0.1", "example.com", "evil.10.0.0.4", "192.169.0.1", "127.0.0.1", "[::1]", "169.254.169.254", "fe80::1", "fcm.example.com", "fd.evil.com", "fe80.example.com", "10.0.0.300"))
             org.junit.Assert.assertFalse(no, Http.isPrivateAddress(no))
     }
 
@@ -60,8 +60,11 @@ class HttpLanTest {
         Http.allowedHosts = { emptySet() }
         val blocked = runCatching { Http.client.newCall(Request.Builder().url("http://8.8.8.8/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
         org.junit.Assert.assertTrue(blocked?.message, blocked?.message?.startsWith("Blocked:") == true)
-        // A private address is let through the check (and then simply refuses the connection here).
-        val lan = runCatching { Http.client.newCall(Request.Builder().url("http://127.0.0.1:1/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
+        // Loopback is the phone itself, never a speaker.
+        val loop = runCatching { Http.client.newCall(Request.Builder().url("http://127.0.0.1:1/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
+        org.junit.Assert.assertTrue(loop?.message, loop?.message?.startsWith("Blocked:") == true)
+        // A private address is let through the check (and then simply fails to connect here).
+        val lan = runCatching { Http.client.newBuilder().connectTimeout(1, java.util.concurrent.TimeUnit.SECONDS).build().newCall(Request.Builder().url("http://10.255.255.1:1/").header(Http.LAN_HEADER, "1").build()).execute().close() }.exceptionOrNull()
         org.junit.Assert.assertFalse(lan?.message, lan?.message?.startsWith("Blocked:") == true)
     }
 }

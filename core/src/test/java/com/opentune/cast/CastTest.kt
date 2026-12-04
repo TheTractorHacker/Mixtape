@@ -141,6 +141,8 @@ class CastTest {
                 }
             }
         }
+        // The fake renderer is on loopback, which casting never reaches in the app; the test lists it by hand.
+        com.opentune.data.Http.allowedHosts = { setOf("127.0.0.1") }
         val base = "http://127.0.0.1:${server.localPort}"
         val tv = Dlna("TV", "$base/avt", "$base/rc")
         try {
