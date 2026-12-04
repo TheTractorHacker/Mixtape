@@ -43,6 +43,14 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         // First, so a crash anywhere after this is kept for Export diagnostics.
         com.opentune.data.CrashLog.install(this)
+        // The crash screen runs in its own process and must not start the whole app again.
+        if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":crash")) return
+        com.opentune.data.CrashLog.onCrash = { text ->
+            startActivity(android.content.Intent(this, CrashActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                .putExtra(CrashActivity.TEXT, text))
+            Thread.sleep(400)
+        }
         // The home-screen widget follows the shared player service.
         com.opentune.data.AppHooks.onPlayerChanged = { context, player -> com.opentune.widget.NowPlayingWidget.refresh(context, player) }
         com.opentune.data.AppHooks.onPlayerStopped = { context -> com.opentune.widget.NowPlayingWidget.stopped(context) }

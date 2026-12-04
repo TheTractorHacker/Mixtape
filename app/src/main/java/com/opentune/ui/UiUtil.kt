@@ -19,13 +19,13 @@ import kotlinx.coroutines.launch
 
 /** Something a person can read, rather than a stack of HTML from a refused request. */
 fun friendlyError(e: Throwable): String = when (e) {
-    is UnknownHostException -> "You're offline. Check your connection and try again."
+    is UnknownHostException -> "Can't find your Music Assistant server. Check that this phone is connected to it (VPN or Wi-Fi) and try again."
     is ResponseException -> when (e.response.status.value) {
         403, 429 -> "YouTube Music turned the request away. Wait a moment and try again."
         in 500..599 -> "YouTube Music is having trouble right now."
         else -> com.opentune.i18n.Tr.f("YouTube Music answered with an error ({0}).", e.response.status.value)
     }
-    is IOException -> "Network error. Check your connection and try again."
+    is IOException -> "Can't reach your Music Assistant server. Check that this phone is connected to it (VPN or Wi-Fi) and try again."
     else -> e.message?.take(160) ?: "Something went wrong."
 }
 
