@@ -54,4 +54,35 @@ class MaPlaybackLiveTest {
         assertTrue("tail $tail of $remaining", kotlin.math.abs(remaining - tail) < 176_400)
         MaPlayback.stop()
     }
+
+    @Test fun aSongPlayedOnceReplaysFromThePhoneWithTheServerGone() {
+        assumeTrue(url != null && token != null)
+        Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
+        runBlocking { MusicAssistant.connect(url!!, token!!).getOrThrow() }
+        val song = runBlocking { MusicAssistant.tracks(limit = 1) }.first()
+        val uri = maTrackUri(song.videoId)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dir = java.io.File(context.cacheDir, "audio-test-${System.nanoTime()}")
+        val cache = androidx.media3.datasource.cache.SimpleCache(dir, androidx.media3.datasource.cache.NoOpCacheEvictor(), androidx.media3.database.StandaloneDatabaseProvider(context))
+        val factory = androidx.media3.datasource.cache.CacheDataSource.Factory().setCache(cache)
+            .setUpstreamDataSourceFactory(MaStreamDataSource.Factory())
+            .setCacheKeyFactory { spec -> maSongIdOf(spec.uri) ?: spec.uri.toString() }
+        fun readWhole(): Pair<Long, Long> {
+            val source = factory.createDataSource()
+            val length = source.open(DataSpec(uri))
+            val buf = ByteArray(32 * 1024); var total = 0L
+            while (true) { val n = source.read(buf, 0, buf.size); if (n < 0) break; total += n }
+            source.close()
+            return length to total
+        }
+        val (length, first) = readWhole()
+        assertTrue("first $first of $length", first == length)
+        MaPlayback.stop()
+        // The server is gone: a second play can only come from the cache.
+        MusicAssistant.disconnect()
+        val (length2, second) = readWhole()
+        assertEquals(length, length2)
+        assertEquals(first, second)
+        cache.release()
+    }
 }

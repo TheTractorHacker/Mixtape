@@ -53,7 +53,15 @@ internal class SongSources(context: Context) {
     // to the platform source, its http side on the app's one OkHttp client.
     val direct: DataSource.Factory = DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Http.client))
 
-    val routing: DataSource.Factory = SchemeRoutingDataSource.Factory(streams = cached, local = direct, ma = MaStreamDataSource.Factory())
+    // A Music Assistant song is kept in the same song cache as it plays (under its own id), so playing it
+    // again, restarting it or seeking back inside what has played comes from the phone, offline too.
+    private val maCached: CacheDataSource.Factory = CacheDataSource.Factory()
+        .setCache(AudioCache.get(context))
+        .setUpstreamDataSourceFactory(MaStreamDataSource.Factory())
+        .setCacheKeyFactory { spec -> maSongIdOf(spec.uri) ?: spec.uri.toString() }
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    val routing: DataSource.Factory = SchemeRoutingDataSource.Factory(streams = cached, local = direct, ma = maCached)
 }
 
 /** Swaps an `opentune://track/<id>` spec for the stream URL it stands for, with the headers that URL needs. */

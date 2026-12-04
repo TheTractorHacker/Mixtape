@@ -39,6 +39,9 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     private var headerAt = 0
     private var stream: MaPlayer.Stream? = null
 
+    /** Bytes still owed to reach the length declared at open. */
+    private var owed = 0L
+
     override fun open(dataSpec: DataSpec): Long {
         val songId = maSongIdOf(dataSpec.uri) ?: throw IOException("Not a Music Assistant track")
         uri = dataSpec.uri
@@ -54,6 +57,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         val pcmFrom = (position - header.size).coerceAtLeast(0) and 3L.inv()
         val startMs = pcmFrom * 1000 / MaPlayback.BYTES_PER_SECOND
         stream = MaPlayback.play(mediaUri, startMs)
+        owed = total - position
         transferStarted(dataSpec)
         return total - position
     }
@@ -65,10 +69,23 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
             System.arraycopy(header, headerAt, buffer, offset, n)
             headerAt += n
             bytesTransferred(n)
+            owed -= n
             return n
         }
         val n = stream?.read(buffer, offset, length, READ_TIMEOUT_MS) ?: return C.RESULT_END_OF_INPUT
-        if (n < 0) return C.RESULT_END_OF_INPUT
+        if (n < 0) {
+            // The server's audio can end a few thousand bytes short of the length it was declared to have;
+            // a second at most is made up with silence so the cache holds the whole track, not all but its tail.
+            if (owed in 1..MAX_PAD_BYTES) {
+                val pad = minOf(length.toLong(), owed).toInt()
+                java.util.Arrays.fill(buffer, offset, offset + pad, 0)
+                owed -= pad
+                bytesTransferred(pad)
+                return pad
+            }
+            return C.RESULT_END_OF_INPUT
+        }
+        owed -= n
         bytesTransferred(n)
         return n
     }
@@ -88,7 +105,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         override fun createDataSource() = MaStreamDataSource()
     }
 
-    private companion object { const val READ_TIMEOUT_MS = 20_000L }
+    private companion object { const val READ_TIMEOUT_MS = 20_000L; const val MAX_PAD_BYTES = 176_400L }
 }
 
 /** The 44-byte header of a 44.1 kHz, 16-bit stereo PCM WAV holding [dataBytes] of audio. */
