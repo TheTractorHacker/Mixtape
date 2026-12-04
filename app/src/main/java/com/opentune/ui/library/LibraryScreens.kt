@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import java.util.Calendar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -157,13 +160,26 @@ fun LocalMusicScreen(contentPadding: PaddingValues, actions: SongActions, onBack
 fun ReplayScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit, onOpenWrapped: () -> Unit = {}) {
     val records by History.records.collectAsState()
     val account by com.opentune.data.account.AccountStore.account.collectAsState()
-    var range by rememberSaveable { mutableStateOf(ReplayRange.YEAR) }
-    val summary = remember(records, range) { History.replay(records, range.since()) }
+    // Opens on this year; a history that is all older (an imported YouTube Music one) opens on all time.
+    var range by rememberSaveable { mutableStateOf(if (records.isNotEmpty() && records.none { it.playedAt >= ReplayRange.YEAR.since() }) ReplayRange.ALL else ReplayRange.YEAR) }
+    // A past year, like a YouTube Recap; null means the range above.
+    var pastYear by rememberSaveable { mutableStateOf<Int?>(null) }
+    val years = remember(records) {
+        val c = Calendar.getInstance()
+        records.map { c.timeInMillis = it.playedAt; c.get(Calendar.YEAR) }.distinct().sortedDescending()
+    }
+    val summary = remember(records, range, pastYear) {
+        val y = pastYear
+        if (y == null) History.replay(records, range.since()) else {
+            val c = Calendar.getInstance()
+            History.replay(records.filter { c.timeInMillis = it.playedAt; c.get(Calendar.YEAR) == y }, 0L)
+        }
+    }
     val topSongs = remember(summary) { summary.topSongs.mapNotNull { it.song } }
     var sharing by rememberSaveable { mutableStateOf(false) }
     var story by rememberSaveable { mutableStateOf(false) }
-    if (sharing) ReplayShareSheet(summary, range.heading(), onDismiss = { sharing = false })
-    if (story) ReplayStory(summary, range, onDismiss = { story = false })
+    if (sharing) ReplayShareSheet(summary, pastYear?.toString() ?: range.heading(), onDismiss = { sharing = false })
+    if (story) ReplayStory(summary, if (pastYear != null) ReplayRange.ALL else range, onDismiss = { story = false })
     val name = account?.name ?: com.opentune.data.together.Together.savedName.takeIf { it.isNotBlank() } ?: "You"
     val since = remember(records) { memberSince(records.lastOrNull()?.playedAt) }
     // The page takes the colour of the card in front.
@@ -176,18 +192,18 @@ fun ReplayScreen(contentPadding: PaddingValues, actions: SongActions, onBack: ()
             PageHeader("Replay", onBack = onBack, actions = if (summary.totalPlays == 0) null else {
                 { GlassIconButton(Icons.Rounded.Share, "Share my Replay", { sharing = true }) }
             })
-            Text(range.heading(), Modifier.padding(horizontal = 24.dp),
+            Text(pastYear?.toString() ?: range.heading(), Modifier.padding(horizontal = 24.dp),
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             // Weekly, Monthly, Yearly, Lifetime, the chosen one on a light pill.
             Row(Modifier.fillMaxWidth().padding(16.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f)).padding(4.dp)) {
                 ReplayRange.entries.forEach { r ->
-                    val chosen = r == range
+                    val chosen = r == range && pastYear == null
                     Box(
                         Modifier.weight(1f).height(38.dp).clip(CircleShape)
                             .background(if (chosen) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { range = r; card = 0 },
+                            .clickable { range = r; pastYear = null; card = 0 },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(r.label, style = MaterialTheme.typography.labelLarge, maxLines = 1,
@@ -196,8 +212,22 @@ fun ReplayScreen(contentPadding: PaddingValues, actions: SongActions, onBack: ()
                 }
             }
         }
-        item(key = "cards:${range.name}") {
-            ReplayCards(summary, range, name, since, onClick = { story = true }, onCard = { card = it })
+        if (years.size > 1) item(key = "years") {
+            // Each year of listening on its own, newest first.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                years.forEach { y ->
+                    val chosen = pastYear == y
+                    Box(
+                        Modifier.height(36.dp).clip(CircleShape)
+                            .background(if (chosen) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f))
+                            .clickable { pastYear = y; card = 0 }.padding(horizontal = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("$y", style = MaterialTheme.typography.labelLarge, color = if (chosen) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.onSurface) }
+                }
+            }
+        }
+        item(key = "cards:${range.name}:$pastYear") {
+            ReplayCards(summary, if (pastYear != null) ReplayRange.ALL else range, name, since, onClick = { story = true }, onCard = { card = it })
         }
         item {
             Row(

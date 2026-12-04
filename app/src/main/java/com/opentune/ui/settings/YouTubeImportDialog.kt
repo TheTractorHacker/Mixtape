@@ -44,6 +44,7 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var history by remember { mutableStateOf(true) }
     var favorites by remember { mutableStateOf(true) }
+    var reading by remember { mutableStateOf<Triple<Long, Long, String>?>(null) }
     var progress by remember { mutableStateOf<YouTubeImport.Progress?>(null) }
     var outcome by remember { mutableStateOf<YouTubeImport.Outcome?>(null) }
 
@@ -52,20 +53,33 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
         error = null; data = null; outcome = null
         scope.launch {
             val name = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            val read = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)!!.use { YouTubeTakeout.read(it, name) } } }
+            val size = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null } ?: 0L
+            reading = Triple(0L, size, "Opening the file")
+            val read = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)!!.use { YouTubeTakeout.read(it, name) { bytes, note -> reading = Triple(bytes, size, note) } } }
+            }
+            reading = null
             read.onSuccess { r -> if (r.isEmpty) error = "No YouTube Music history or library songs found in that file. Use the Takeout .zip with 'YouTube and YouTube Music' selected, history in JSON format." else data = r }
                 .onFailure { error = "Couldn't read that file." }
         }
     }
 
     FloatingDialog(
-        onDismissRequest = { if (progress == null || outcome != null) onDismiss() },
+        onDismissRequest = { if ((progress == null && reading == null) || outcome != null) onDismiss() },
         title = { Text("Import from YouTube Music") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val o = outcome
                 val p = progress
+                val r = reading
                 when {
+                    r != null -> {
+                        Text(if (r.second > 0) "Reading your export: ${r.first / 1_048_576} of ${r.second / 1_048_576} MB" else "Reading your export: ${r.first / 1_048_576} MB", style = MaterialTheme.typography.bodyMedium)
+                        if (r.second > 0) LinearProgressIndicator(progress = { (r.first / r.second.toFloat()).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text(r.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("This stays on your phone; nothing is uploaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     o != null -> {
                         Text("Done. ${o.plays} plays of ${o.historySongs} songs added to your history, ${o.favorites} songs hearted on Music Assistant. ${o.unmatchedSongs} songs weren't in your Music Assistant library.")
                         if (o.missing.isNotEmpty()) {
@@ -98,7 +112,7 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
         confirmButton = {
             when {
                 outcome != null -> SheetButton("Done", onClick = onDismiss, closes = true)
-                progress != null -> Unit
+                progress != null || reading != null -> Unit
                 data != null -> SheetButton("Import", enabled = history || favorites, onClick = {
                     progress = YouTubeImport.Progress(0, 0, 0)
                     scope.launch {
@@ -109,6 +123,6 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                 else -> SheetButton("Choose the export", onClick = { picker.launch(arrayOf("application/zip", "application/json", "text/csv", "text/comma-separated-values", "application/octet-stream")) })
             }
         },
-        dismissButton = { if (progress == null || outcome != null) SheetButton("Cancel", onClick = onDismiss, closes = true) },
+        dismissButton = { if ((progress == null && reading == null) || outcome != null) SheetButton("Cancel", onClick = onDismiss, closes = true) },
     )
 }

@@ -28,21 +28,32 @@ object YouTubeTakeout {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** [input] is the Takeout .zip, or a single watch-history.json / library songs .csv. */
-    fun read(input: InputStream, name: String?): Result {
+    fun read(input: InputStream, name: String?, onProgress: (bytesRead: Long, note: String) -> Unit = { _, _ -> }): Result {
         val lower = name?.lowercase().orEmpty()
+        val counted = object : java.io.FilterInputStream(input) {
+            var total = 0L
+            var last = 0L
+            override fun read(): Int = super.read().also { if (it >= 0) tick(1) }
+            override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) tick(it.toLong()) }
+            override fun skip(n: Long): Long = super.skip(n).also { if (it > 0) tick(it) }
+            fun tick(n: Long) { total += n; if (total - last >= 512 * 1024) { last = total; onProgress(total, note) } }
+            var note = "Reading the file"
+        }
+        val input = counted
         return when {
             lower.endsWith(".json") -> Result(parseHistory(input.readBytes().decodeToString()), emptyList())
             lower.endsWith(".csv") -> Result(emptyList(), parseLibrary(input.readBytes().decodeToString()))
-            else -> readZip(input)
-        }
+            else -> readZip(input) { counted.note = it; onProgress(counted.total, it) }
+        }.also { onProgress(counted.total, "Done reading") }
     }
 
-    private fun readZip(input: InputStream): Result {
+    private fun readZip(input: InputStream, note: (String) -> Unit = {}): Result {
         val history = ArrayList<Entry>(); val library = ArrayList<Entry>()
         ZipInputStream(input).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val path = entry.name.lowercase()
+                if (!entry.isDirectory) note(if (path.endsWith("watch-history.json") || path.endsWith(".csv")) "Reading ${path.substringAfterLast('/')}" else "Skipping ${path.substringAfterLast('/')}")
                 when {
                     entry.isDirectory -> Unit
                     path.endsWith("watch-history.json") -> history += parseHistory(zip.readBytes().decodeToString())
