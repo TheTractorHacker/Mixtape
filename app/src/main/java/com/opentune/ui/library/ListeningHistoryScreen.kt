@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.opentune.data.MusicRepository
 import com.opentune.data.account.AccountStore
 import com.opentune.data.history.History
-import com.opentune.data.innertube.InnertubeParser
 import com.opentune.ui.browse.SongActions
 import com.opentune.ui.components.PageHeader
 import com.opentune.ui.components.SongListItem
@@ -33,7 +32,7 @@ fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, 
     val signedIn by AccountStore.signedIn.collectAsState()
     // The account's history as YouTube Music has it; null while it loads,
     // and kept once read, so flipping tabs doesn't read it again.
-    var remotePage by remember { mutableStateOf<InnertubeParser.HistoryPage?>(null) }
+    var remotePage by remember { mutableStateOf<com.opentune.data.model.HistoryPage?>(null) }
     var remoteFailed by remember { mutableStateOf(false) }
     LaunchedEffect(remote, signedIn) {
         if (remote && signedIn && remotePage == null && !remoteFailed) {

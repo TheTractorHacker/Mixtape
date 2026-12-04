@@ -530,3 +530,9 @@ sealed interface UiState<out T> {
     data class Success<T>(val data: T) : UiState<T>
     data class Error(val message: String) : UiState<Nothing>
 }
+
+/** One section of a listening history: its heading and its rows in order. */
+data class HistorySection(val title: String, val songs: List<Song>)
+
+/** A page of history sections, and the token for the rest (always null: Music Assistant sends it whole). */
+data class HistoryPage(val sections: List<HistorySection>, val continuation: String?)

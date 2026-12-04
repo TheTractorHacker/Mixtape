@@ -45,8 +45,8 @@ class MusicAssistantTest {
         assertNotNull(MusicAssistant.parseUri("library://album/1"))
     }
 
-    @Test fun addressesGetSchemeCandidates() {
-        assertEquals(listOf("https://10.0.0.4:8095", "http://10.0.0.4:8095"), MusicAssistant.baseUrls("10.0.0.4:8095/"))
+    @Test fun noSchemeMeansHttpsOnly() {
+        assertEquals(listOf("https://10.0.0.4:8095"), MusicAssistant.baseUrls("10.0.0.4:8095/"))
         assertEquals(listOf("http://10.0.0.4:8095"), MusicAssistant.baseUrls("http://10.0.0.4:8095"))
     }
 

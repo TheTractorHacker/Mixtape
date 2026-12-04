@@ -102,8 +102,8 @@ object MusicAssistant {
 
     /**
      * Checks that [address] is a Music Assistant server (`GET /info`), that the
-     * token is accepted, and remembers both. A scheme is optional: http is tried
-     * after https, since a server on a VPN or home network is usually plain http.
+     * token is accepted, and remembers both. Without a scheme only https is tried;
+     * type `http://` to use a plain-http server (the token then travels unencrypted).
      * The token is only sent to a server whose `/info` identifies as MA.
      */
     suspend fun connect(address: String, token: String): Result<Server> = withContext(Dispatchers.IO) {
@@ -307,7 +307,9 @@ object MusicAssistant {
     internal fun baseUrls(address: String): List<String> {
         val trimmed = address.trim().trimEnd('/')
         if (trimmed.isEmpty()) return emptyList()
-        val tries = if ("://" in trimmed) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
+        // No scheme means https only. Plain http (a server on a VPN or home network) must be typed
+        // out, so the token is never sent unencrypted because an https attempt happened to fail.
+        val tries = if ("://" in trimmed) listOf(trimmed) else listOf("https://$trimmed")
         return tries.mapNotNull { it.toHttpUrlOrNull()?.toString()?.trimEnd('/') }
     }
 
