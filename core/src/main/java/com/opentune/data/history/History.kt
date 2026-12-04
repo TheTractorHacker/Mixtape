@@ -149,6 +149,20 @@ object History {
         return out
     }
 
+    /**
+     * Adds listens brought in from elsewhere (a YouTube Music export), each with its own time. One already here
+     * (same song, within a minute) isn't added twice, so importing the same file again changes nothing.
+     */
+    fun addImported(listens: List<PlayRecord>): Int {
+        if (listens.isEmpty()) return 0
+        val seen = HashSet<String>()
+        _records.value.forEach { seen += "${it.videoId}|${it.playedAt / 60_000}" }
+        val fresh = listens.filter { seen.add("${it.videoId}|${it.playedAt / 60_000}") }
+        if (fresh.isEmpty()) return 0
+        _records.value = (_records.value + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        return fresh.size
+    }
+
     fun updateListened(playedAt: Long, listenedMs: Long) {
         _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
     }

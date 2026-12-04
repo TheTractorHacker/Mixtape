@@ -467,6 +467,7 @@ private fun settingsSections(
     var lastFmDialog by remember { mutableStateOf(false) }
     var serverDialog by remember { mutableStateOf(false) }
     var maDialog by remember { mutableStateOf(false) }
+    var ytImport by remember { mutableStateOf(false) }
     val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     var listenBrainzDialog by remember { mutableStateOf(false) }
     var sponsorBlockDialog by remember { mutableStateOf(false) }
@@ -570,6 +571,7 @@ private fun settingsSections(
     if (lastFmDialog) LastFmDialog(onDismiss = { lastFmDialog = false })
     if (serverDialog) ServerDialog(onDismiss = { serverDialog = false })
     if (maDialog) MaServerDialog(onDismiss = { maDialog = false })
+    if (ytImport) YouTubeImportDialog(onDismiss = { ytImport = false })
     if (listenBrainzDialog) ListenBrainzDialog(onDismiss = { listenBrainzDialog = false })
     if (sponsorBlockDialog) SponsorBlockDialog(onDismiss = { sponsorBlockDialog = false })
     if (showWhatsNew) com.opentune.ui.components.WhatsNewSheet(
@@ -1506,6 +1508,9 @@ private fun settingsSections(
         Section(
             "Your music server",
             listOfNotNull(
+                Entry("Import from YouTube Music", "youtube music import takeout history library likes migrate personalize") {
+                    NavRow("Import from YouTube Music", { ytImport = true }, summary = "Bring your listening history and saved songs over from a Google Takeout file, matched against your Music Assistant library", icon = Icons.Rounded.Upload)
+                },
                 Entry("Name songs with Shazam", "shazam recognize identify listen microphone name that song privacy") {
                     val allowed by com.opentune.data.recognize.RecognizeConsent.allowed.collectAsState()
                     LaunchedEffect(Unit) { com.opentune.data.recognize.RecognizeConsent.init(context) }

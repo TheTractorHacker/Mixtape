@@ -53,6 +53,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         "account", "Music Assistant", "Your server and other music sources", Icons.Rounded.Person,
         listOf(
             "Music Assistant" to listOf("Music Assistant", "Music server"),
+            "Bring your music over" to listOf("Import from YouTube Music"),
             "Naming songs" to listOf("Name songs with Shazam"),
         ),
     ),
