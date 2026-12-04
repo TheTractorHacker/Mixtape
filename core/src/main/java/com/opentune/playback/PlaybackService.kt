@@ -2181,7 +2181,7 @@ class PlaybackService : MediaLibraryService() {
     }.getOrNull()
 
     /** What the server says each Music Assistant song is stored as, kept so the quality label shows at once next time. */
-    private val maAudio = java.util.concurrent.ConcurrentHashMap<String, com.opentune.data.ma.MusicAssistant.AudioInfo?>()
+    private val maAudio = java.util.concurrent.ConcurrentHashMap<String, com.opentune.data.ma.MusicAssistant.AudioInfo>()
 
     private fun updateExternalStats() {
         val item = mediaSession?.player?.currentMediaItem
@@ -2209,7 +2209,8 @@ class PlaybackService : MediaLibraryService() {
         if (item != null && com.opentune.data.ma.MusicAssistant.isMa(item.mediaId)) {
             val id = item.mediaId
             scope.launch {
-                val info = maAudio.getOrPut(id) { com.opentune.data.ma.MusicAssistant.audioInfo(id) }
+                // A failed lookup (server out of reach) is null and isn't kept: a ConcurrentHashMap refuses null, and it should be tried again.
+                val info = maAudio[id] ?: com.opentune.data.ma.MusicAssistant.audioInfo(id)?.also { maAudio[id] = it }
                 if (mediaSession?.player?.currentMediaItem?.mediaId == id) {
                     NerdStats.onPlaybackSource(NerdStats.Source(if (info != null) "Music Assistant · ${info.codec}" else "Music Assistant", info?.bits, info?.sampleRate, info?.kbps, mediaId = id))
                 }
