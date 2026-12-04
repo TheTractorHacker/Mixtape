@@ -1,116 +1,124 @@
-<p align="center">
-  <img src="docs/banner.jpg" alt="OpenTune: a free, open-source music player for Android, built on YouTube Music" width="100%">
-</p>
+# Mixtape
 
-<p align="center">
-  <a href="https://github.com/justshivv/Opentune/releases/latest"><b>Download</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://justshivv.github.io/Opentune/">Website</a>
-  &nbsp;·&nbsp;
-  <a href="https://justshivv.github.io/Opentune/player/">Web player</a>
-  &nbsp;·&nbsp;
-  <a href="docs/features.md">Features</a>
-  &nbsp;·&nbsp;
-  <a href="https://discord.gg/6udrCVh5n">Discord</a>
-</p>
+A music player for Android that plays only from your own
+[Music Assistant](https://music-assistant.io) server, the one most people run
+next to Home Assistant. No account, no ads, no telemetry, and no
+connection to anything but your server.
 
-<p align="center">
-  <a href="https://github.com/justshivv/Opentune/actions/workflows/ci.yml"><img src="https://github.com/justshivv/Opentune/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
-  <img src="https://img.shields.io/badge/Kotlin-Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="GPL-3.0"></a>
-  <a href="https://justshivv.github.io/Opentune/usage/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fopentune-usage.create-a-new-site-with-sites.workers.dev%2Fv1%2Fbadge%3Fmetric%3Dinstallations%26label%3Dinstalls&cacheSeconds=300" alt="Installations reported"></a>
-  <a href="https://justshivv.github.io/Opentune/usage/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fopentune-usage.create-a-new-site-with-sites.workers.dev%2Fv1%2Fbadge%3Fmetric%3Ddaily%26label%3Dlistening%2520today&cacheSeconds=300" alt="Installations active today"></a>
-  <a href="https://justshivv.github.io/Opentune/usage/"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fopentune-usage.create-a-new-site-with-sites.workers.dev%2Fv1%2Fbadge%3Flabel%3Dactive%2520this%2520month&cacheSeconds=300" alt="Active installations this month"></a>
-</p>
+Mixtape is a fork of [OpenTune](https://github.com/justshivv/Opentune). The
+player, lyrics, Replay, themes and the rest of the interface are kept; the
+YouTube Music back end, the usage counting and the third-party services were
+taken out, and Music Assistant put in their place.
 
-<p align="center">
-  <a href="https://trendshift.io/repositories/311235?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-311235" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/311235/daily?language=Kotlin" alt="justshivv%2FOpentune | Trendshift" width="250" height="55"/></a>
-  <a href="https://trendshift.io/repositories/311235?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-311235" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/311235" alt="justshivv%2FOpentune | Trendshift" width="250" height="55"/></a>
-</p>
+> **Status:** Android only, and young. Most of it has been tested against a real
+> Music Assistant server from a computer, but not yet widely on phones. Expect
+> rough edges and please report them. The desktop, TV, web and iPhone code from
+> OpenTune is still in the repository but has **not** been ported and doesn't
+> work with Music Assistant.
 
-<p align="center">
-  <a href="https://rookieenough.github.io/Orion-Data/redirect.html?id=opentune&icon=https%3A%2F%2Fjustshivv.github.io%2FOpentune%2Ficon-512.png"><img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png" alt="Get it on Orion Store" height="52"></a>
-</p>
+## What you need
 
-# OpenTune
-
-A free music player for the YouTube Music catalogue, with no ads, no account
-and no subscription. It runs on Android phones and TVs, Windows, macOS, Linux
-and in the browser. Sign in only if you want your likes and playlists.
-
-<p align="center">
-  <img src="site/img/app/fullcover.webp" alt="The player, its cover filling the top of the screen" width="19%">
-  <img src="site/img/app/lyrics.webp" alt="Synced lyrics, the line being sung in white" width="19%">
-  <img src="site/img/app/halo.webp" alt="The halo player: a round cover ringed with light" width="19%">
-  <img src="site/img/app/together.webp" alt="A Listen together room with its code and listeners" width="19%">
-  <img src="site/img/app/radio.webp" alt="Live radio stations near you" width="19%">
-</p>
+- A **Music Assistant 2.10 or newer** server that your phone can reach: at home,
+  or over a VPN such as NetBird, Tailscale or WireGuard.
+- A **long-lived token** from the Music Assistant web page (create it from your
+  user profile there).
+- An Android phone or tablet, Android 8.0 or newer.
 
 ## Get it
 
-| Where | How |
-|---|---|
-| **Android phone or tablet** | Download the APK from the [latest release](https://github.com/justshivv/Opentune/releases/latest), open it and allow the install. Android 8.0 or newer. |
-| **Android TV, Google TV** | Install `OpenTune-TV-<version>.apk` from the [releases](https://github.com/justshivv/Opentune/releases) and sign in by scanning a code with your phone. [More](docs/install.md#android-tv) |
-| **Windows, macOS, Linux** | Desktop builds are attached to the [latest release](https://github.com/justshivv/Opentune/releases/latest). |
-| **Browser** | Open the [web player](https://justshivv.github.io/Opentune/player/). It needs a small companion extension. [More](docs/install.md#web-player-preview) |
-| **iPhone, iPad** (early build) | Through SideStore or AltStore, with your own Apple ID. [Steps](docs/install.md#iphone-and-ipad) |
+Download the APK from the
+[latest release](https://github.com/TheTractorHacker/Mixtape/releases/latest) and
+open it. `arm64-v8a` fits nearly every recent phone. Later releases install over
+earlier ones and keep your data. Obtainium works if you point it at this repository.
 
-On Android, `arm64-v8a` fits almost every recent phone and `universal` runs on
-anything. Each release lists the SHA-256 checksums of its files, and the app
-checks for updates once a day and can update itself.
+## Connect
+
+1. Open Mixtape and enter your server's address, for example
+   `http://10.0.0.4:8095`, and the token.
+2. Without `http://` or `https://` the app assumes **https**. A plain `http://`
+   address has to be typed out, so a token is never sent unencrypted by accident.
+3. That's it. Your library, playlists, albums and artists appear.
+
+You can change or remove the server under **Settings → Music Assistant**.
 
 ## What it does
 
-**Listening**
-- Plays the best stream it can find, and upgrades mid-song without a gap.
-- Crossfade and Automix, loudness levelling, a 15-band equalizer and AutoEq
-  corrections for more than 8,000 headphones.
-- Bit-perfect output to a USB DAC on Android 14 and newer.
-- Lossless audio from add-ons you choose to connect. [How add-ons work](docs/audio-addons.md)
-- Offline downloads, and the music files already on your phone.
+**Playing**
+- Plays your Music Assistant library through the app. Mixtape registers as a
+  player on the server (the Sendspin protocol) and Music Assistant streams the
+  audio to it. Only your server is contacted.
+- Songs are kept on the phone as they play, so restarting or replaying one works
+  without the server and offline. **Download** a song, album or playlist to keep
+  it for good. Downloads are uncompressed audio, so they take space.
+- Android Auto library, media notification, lock-screen and widget controls.
+- Equalizer, loudness levelling, a signal-path view that
+  shows the real source quality, and the original player layouts.
 
-**Lyrics**
-- Synced lyrics lit word by word, from several sources, that also work offline.
-- Tap a line to jump there, or share the lines you love as a picture or a video.
-
-**Beyond music**
-- Live radio from more than 50,000 stations, nearest first.
-- Podcasts and audiobooks that pick up where you stopped.
-- Listen together: share a room code and friends hear the same song in step.
+**Speakers**
+- Send what is playing to your other Music Assistant players, a single one or a
+  synced group, and control them from the phone: play and pause, skip, seek,
+  volume per speaker or for the group.
 
 **Your library**
-- Likes, playlists, smart playlists, daily mixes and Replay stories.
-- Import from Spotify and YouTube playlists; scrobble to Last.fm and ListenBrainz.
-- Your own music server (Subsonic).
+- Likes are Music Assistant favorites: heart a song on the phone and it is a
+  favorite on the server, and the other way round.
+- Playlists, albums and artists from Music Assistant, and search across them.
+- Lyrics come from Music Assistant, synced when it has them.
+- Replay, Wrapped, daily mixes and a recap for each year, from your listening history.
+- An optional Subsonic server as a second source.
 
-**Look and feel**
-- A player that takes its colours from the cover, in seven layouts, from a
-  full-screen cover to vinyl, cassette and a glowing halo.
-- Light, dark and pure black themes, accent colours, Liquid Glass, and
-  36 languages.
+**Bring your YouTube Music data**
+- Sign in to YouTube Music inside Music Assistant (its YouTube Music provider)
+  to get your playlists and likes there.
+- Import your **listening history** and saved songs from a Google Takeout export
+  under **Settings → Music Assistant → Import from YouTube Music**. Plays are
+  matched against songs already in your library, and the import shows what it is
+  doing and lists any songs it couldn't find. Details below.
 
-**Around the phone**
-- Cast to Chromecasts, TVs and network speakers; Android Auto; a home-screen widget.
-- Name that song: hold the phone up and it tells you what's playing.
-- Your phone as the remote for the TV app.
+**Name that song** (optional)
+- Hold the phone up to name a song that's playing. This is the one feature that
+  talks to anything other than your server: it sends a short clip to Shazam,
+  only after you agree to it and only while it is listening. Leave it off and
+  nothing is ever sent.
 
-The full list, with how each part works, is in [docs/features.md](docs/features.md).
+## Importing from YouTube Music
 
-## Documentation
+1. In [Google Takeout](https://takeout.google.com), choose **only** "YouTube and
+   YouTube Music". Under its options select **history** and **music library
+   songs**, with history in **JSON** format. A small export is much quicker than
+   one that includes your videos.
+2. Pick the `.zip` in the import dialog. It is read on the phone and nothing is
+   uploaded.
+3. Choose to add the plays to your history and to heart your saved songs.
 
-| | |
-|---|---|
-| [Features](docs/features.md) | Everything the app does, in detail |
-| [Installing](docs/install.md) | iPhone and iPad, Android TV and the web player, step by step |
-| [Audio add-ons](docs/audio-addons.md) | Connecting your own lossless sources |
-| [Android TV](docs/android-tv.md) | The TV app and the phone remote |
-| [Appearance options](docs/appearance-options.md) | Themes, layouts and glass |
-| [Languages](docs/languages.md) | Translations and how to add one |
-| [Service integrations](docs/service-integrations.md) | Last.fm, Discord and build-owner setup |
-| [Usage counts](docs/usage-counts.md) | What the app reports, and what it never does |
-| [Building](docs/building.md) | Building from source, CI, releases and the project layout |
+The import only matches songs that are already in your Music Assistant library.
+Takeout playlist files hold only video ids, so playlists and likes come from the
+Music Assistant YouTube Music provider instead. Importing again doesn't duplicate
+anything.
+
+## Privacy and the network lock
+
+- No analytics, crash reporting, update checks or other phone-home. The app has
+  the internet permission only to reach your server.
+- A lock in the HTTP client allows requests to your Music Assistant server (and
+  the optional Subsonic server) and nothing else. The exceptions are private
+  network addresses, used to send audio to speakers on your home network, and
+  Shazam, only when you have turned name-that-song on.
+- The token is stored encrypted with the Android Keystore. Tokens are not sent
+  across redirects to another host.
+- If the app stops, a screen shows the error so you can copy it into a bug report.
+
+## Known gaps
+
+- Not yet verified much on real phones: playback with a screen off, Android Auto,
+  downloads at scale, speaker control with real hardware, microphone naming.
+- No gapless playback or crossfade between Music Assistant tracks yet (each track
+  opens its own stream).
+- Much code inherited from OpenTune for YouTube, Spotify and other services is
+  still in the source. It cannot be reached from the app, and the network lock
+  would block it, but it hasn't all been deleted yet.
+- Android only. The iPhone build runs through GitHub Actions and hasn't been
+  started.
 
 ## Build it yourself
 
@@ -119,32 +127,23 @@ The full list, with how each part works, is in [docs/features.md](docs/features.
 ./gradlew testDebugUnitTest    # unit tests
 ```
 
-You need JDK 17 or newer and an Android SDK with platform 37. Details, release
-signing and the project layout are in [docs/building.md](docs/building.md).
+You need JDK 17 or newer (a few tests want 21) and an Android SDK with platform 37.
+Tests that talk to a real server run only when `MA_LIVE_URL` and `MA_LIVE_TOKEN`
+are set, for example against a throwaway Music Assistant in Docker.
 
-## Privacy
+The app id is `app.mixtape`; the Kotlin package is still `com.opentune`.
 
-OpenTune has no ads and needs no account. Usage counting sends a random
-installation ID, the app version and daily play totals; never song names,
-accounts or listening history. You can turn it off under Settings › About.
-[What is counted](docs/usage-counts.md) · [Privacy policy](https://justshivv.github.io/Opentune/privacy/)
+## Contributing
 
-## Community
-
-Questions, ideas and bug reports are welcome on
-[Discord](https://discord.gg/6udrCVh5n) and in the
-[issues](https://github.com/justshivv/Opentune/issues).
-
-## Disclaimer
-
-The screenshots show real albums, artists and songs to show the app as it's
-used. Cover art, names and recordings belong to their owners. OpenTune isn't
-affiliated with or endorsed by YouTube, Google, Spotify or any artist or label
-shown.
+Issues and pull requests are welcome. Please don't add anything that contacts a
+service other than the user's own server without opting in, and never commit a
+token.
 
 ## License
 
-OpenTune is licensed under the GNU General Public License v3.0. See
-[LICENSE](LICENSE). Code, libraries, fonts and data from other projects are
-listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), as their licences
-require.
+Mixtape is licensed under the GNU General Public License v3.0, the same as
+OpenTune. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Code, libraries, fonts and
+data from other projects are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), as their licences require.
+Mixtape isn't affiliated with or endorsed by OpenTune, Music Assistant, Home
+Assistant, YouTube, Google or Shazam.
