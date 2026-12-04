@@ -16,7 +16,7 @@ class MaDownloadLiveTest {
         assumeTrue(url != null && token != null)
         Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
         runBlocking { MusicAssistant.connect(url!!, token!!).getOrThrow() }
-        val song = runBlocking { MusicAssistant.tracks(limit = 1) }.first()
+        val song = runBlocking { MusicAssistant.tracks(search = "Tone", limit = 1) }.first()
         val file = File.createTempFile("mixtape-dl", ".wav")
         try {
             var last = 0f

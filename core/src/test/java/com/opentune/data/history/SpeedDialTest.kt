@@ -49,4 +49,19 @@ class SpeedDialTest {
         assertTrue(SpeedDial.isSpeedDial("Speed dial"))
         assertTrue(SpeedDial.isSpeedDial(" speed Dial "))
     }
+
+    @Test fun yearsOfImportedHistoryCountNotJustLastMonth() {
+        // A YouTube Music export is old by nature. The song it says you played 30 times over two years is a favourite;
+        // it must beat a song heard once the other day, while two plays long ago still lose to that one.
+        val loved = (0 until 30).map { play("loved", 400.0 + it * 12) }
+        val meh = listOf(play("meh", 800.0), play("meh", 805.0))
+        val oneOff = listOf(play("oneoff", 2.0))
+        val ids = SpeedDial.fromHistory(loved + meh + oneOff, now).map { it.videoId }
+        assertEquals(listOf("loved", "oneoff", "meh"), ids)
+    }
+
+    @Test fun likedSongsGetAHeadStart() {
+        val records = listOf(play("liked", 100.0), play("plain", 100.0))
+        assertEquals("liked", SpeedDial.fromHistory(records, now, liked = setOf("liked")).first().videoId)
+    }
 }

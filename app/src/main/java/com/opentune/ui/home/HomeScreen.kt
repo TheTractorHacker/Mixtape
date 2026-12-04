@@ -170,8 +170,9 @@ fun HomeScreen(
     // YouTube Music's own Speed dial when it sends one (signed in), else the songs
     // played most on this phone, with what's hidden or filtered left out.
     val collectionPlays by com.opentune.data.history.ListenedCollections.plays.collectAsState()
-    val localDial = remember(records, collectionPlays, hidden, hideExplicit) {
-        val picks = com.opentune.data.history.SpeedDial.fromHistory(records, collections = collectionPlays)
+    val hearted by com.opentune.data.library.LibraryStore.liked.collectAsState()
+    val localDial = remember(records, collectionPlays, hidden, hideExplicit, hearted) {
+        val picks = com.opentune.data.history.SpeedDial.fromHistory(records, collections = collectionPlays, liked = hearted.mapTo(HashSet()) { it.videoId })
         hidden.shelves(ContentFilter.shelves(listOf(HomeShelf(com.opentune.data.history.SpeedDial.TITLE, picks)), hideExplicit))
             .firstOrNull()?.items.orEmpty()
     }

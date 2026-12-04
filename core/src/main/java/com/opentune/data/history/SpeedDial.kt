@@ -14,6 +14,15 @@ object SpeedDial {
     /** Three pages of nine on Home; the full page shows the rest. */
     const val ON_HOME = 27
     private const val HALF_LIFE_DAYS = 21.0
+    /**
+     * Listening from long ago still says what you like. A history imported from YouTube Music is old by nature, so
+     * with recency alone a song played once last week would beat one played thirty times in 2022. This second,
+     * slow-fading tally (half-life about a year and a half, at a third of the weight) lets real favourites stay.
+     */
+    private const val LONG_HALF_LIFE_DAYS = 540.0
+    private const val LONG_WEIGHT = 0.3
+    /** A heart on a song is worth about two recent plays. */
+    private const val LIKED_BONUS = 2.0
     private const val SKIPPED_MS = 10_000L
     private const val DAY_MS = 86_400_000L
 
@@ -23,9 +32,13 @@ object SpeedDial {
         limit: Int = 60,
         /** Albums, playlists and artists played from their pages (see [ListenedCollections]). */
         collections: List<CollectionPlay> = emptyList(),
+        /** Ids of songs hearted (Music Assistant favourites). */
+        liked: Set<String> = emptySet(),
     ): List<ShelfItem> {
         class Tally(val item: ShelfItem, var score: Double, var last: Long)
-        fun weight(at: Long) = exp(-((now - at).coerceAtLeast(0L).toDouble() / DAY_MS) * Math.log(2.0) / HALF_LIFE_DAYS)
+        fun fade(at: Long, halfLifeDays: Double) = exp(-((now - at).coerceAtLeast(0L).toDouble() / DAY_MS) * Math.log(2.0) / halfLifeDays)
+        fun weight(at: Long) = fade(at, HALF_LIFE_DAYS)
+        fun taste(at: Long) = weight(at) + LONG_WEIGHT * fade(at, LONG_HALF_LIFE_DAYS)
         val tallies = LinkedHashMap<String, Tally>()
         for (r in records) {
             // An old record has no listened time; a short one was skipped.
@@ -33,7 +46,7 @@ object SpeedDial {
             val t = tallies.getOrPut(r.videoId) {
                 Tally(ShelfItem(r.title, r.artist, r.thumbnailUrl, r.videoId, null, explicit = r.explicit == true), 0.0, r.playedAt)
             }
-            t.score += weight(r.playedAt)
+            t.score += taste(r.playedAt)
             if (r.playedAt > t.last) t.last = r.playedAt
         }
         // A whole album or playlist put on counts as a few songs' worth: its songs are
@@ -46,6 +59,7 @@ object SpeedDial {
                 c.playedAt.max(),
             )
         }
+        for ((id, t) in tallies) if (id in liked) t.score += LIKED_BONUS
         return tallies.values
             .sortedWith(compareByDescending<Tally> { it.score }.thenByDescending { it.last })
             .take(limit)

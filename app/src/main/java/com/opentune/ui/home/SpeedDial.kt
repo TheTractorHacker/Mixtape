@@ -224,7 +224,8 @@ fun SpeedDialScreen(contentPadding: PaddingValues, onItemClick: (ShelfItem) -> U
     // yet: then the picks made on the phone, rather than an empty page.
     val records by com.opentune.data.history.History.records.collectAsState()
     val plays by com.opentune.data.history.ListenedCollections.plays.collectAsState()
-    val local = remember(records, plays) { SpeedDial.fromHistory(records, collections = plays) }
+    val hearted by com.opentune.data.library.LibraryStore.liked.collectAsState()
+    val local = remember(records, plays, hearted) { SpeedDial.fromHistory(records, collections = plays, liked = hearted.mapTo(HashSet()) { it.videoId }) }
     val items = SpeedDial.personalized(local, SpeedDialItems.items)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val width = (maxWidth - 16.dp) / 4

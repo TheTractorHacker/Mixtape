@@ -18,11 +18,11 @@ class MaSpeakersLiveTest {
         Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
         MusicAssistant.connect(url!!, token!!).getOrThrow()
         // Registering the main player makes one appear in the list (found by its name).
-        val stream = MaPlayback.main.play(MusicAssistant.uriOf(MusicAssistant.tracks(limit = 1).first().videoId), 0)
+        val stream = MaPlayback.main.play(MusicAssistant.uriOf(MusicAssistant.tracks(search = "Tone", limit = 1).first().videoId), 0)
         stream.read(ByteArray(10), 0, 10, 10_000)
         val own = MaSpeakers.list(includeOwn = true).first { it.name.startsWith("Mixtape (") }
         assertTrue(MaSpeakers.list().none { it.id == own.id })
-        val songs = MusicAssistant.tracks(limit = 2)
+        val songs = MusicAssistant.tracks(search = "Tone", limit = 2)
         assertEquals(2, MaSpeakers.playOn(listOf(own.id), songs, 0, 0))
         val queued = MusicAssistant.command("player_queues/items", buildJsonObject { put("queue_id", own.id); put("limit", 10); put("offset", 0) }) as JsonArray
         assertEquals(2, queued.size)
