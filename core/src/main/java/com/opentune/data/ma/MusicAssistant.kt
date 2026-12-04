@@ -166,6 +166,19 @@ object MusicAssistant {
         return ((track["duration"].double() ?: 0.0) * 1000).toLong()
     }
 
+    /** What a track is stored as on the server: codec (FLAC, MP3…), bit depth, sample rate in Hz, bitrate in kbps. */
+    data class AudioInfo(val codec: String, val bits: Int?, val sampleRate: Int?, val kbps: Int?)
+
+    suspend fun audioInfo(songId: String): AudioInfo? = runCatching {
+        val u = parseUri(songId) ?: return null
+        val track = call("music/tracks/get_track", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).obj()
+        val mappings = track["provider_mappings"].list().map { it.obj() }
+        val best = mappings.firstOrNull { it["available"].bool() != false && it["audio_format"] != null } ?: return null
+        val f = best["audio_format"].obj()
+        val codec = (f["content_type"].string() ?: f["codec_type"].string())?.takeIf { it.isNotBlank() && it != "?" } ?: return null
+        AudioInfo(codec.uppercase(), f["bit_depth"].int()?.takeIf { it > 0 }, f["sample_rate"].int()?.takeIf { it > 0 }, f["bit_rate"].int()?.takeIf { it > 0 })
+    }.getOrNull()
+
     suspend fun albums(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/albums/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ALBUM) }
 

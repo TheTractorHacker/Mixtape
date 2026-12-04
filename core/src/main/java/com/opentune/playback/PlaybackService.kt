@@ -2180,6 +2180,9 @@ class PlaybackService : MediaLibraryService() {
         bytes?.let { (it * 8 / ms).toInt() }?.takeIf { it in 8..20_000 }
     }.getOrNull()
 
+    /** What the server says each Music Assistant song is stored as, kept so the quality label shows at once next time. */
+    private val maAudio = java.util.concurrent.ConcurrentHashMap<String, com.opentune.data.ma.MusicAssistant.AudioInfo?>()
+
     private fun updateExternalStats() {
         val item = mediaSession?.player?.currentMediaItem
         val uri = item?.localConfiguration?.uri?.let(::selectedUri)
@@ -2201,6 +2204,17 @@ class PlaybackService : MediaLibraryService() {
             com.opentune.data.ma.MusicAssistant.isMa(item.mediaId) -> "Music Assistant"
             uri?.scheme == "file" -> downloaded?.source?.let { "$it · downloaded" } ?: "Downloaded file"
             else -> StreamResolver.engineFor(item.mediaId, uri?.let(::isUpgradedUri) == true)?.let { "YouTube · $it" } ?: "YouTube · cached stream or resolving"
+        }
+        // A Music Assistant song arrives as PCM whatever it is stored as, so the quality shown is the stored file's.
+        if (item != null && com.opentune.data.ma.MusicAssistant.isMa(item.mediaId)) {
+            val id = item.mediaId
+            scope.launch {
+                val info = maAudio.getOrPut(id) { com.opentune.data.ma.MusicAssistant.audioInfo(id) }
+                if (mediaSession?.player?.currentMediaItem?.mediaId == id) {
+                    NerdStats.onPlaybackSource(NerdStats.Source(if (info != null) "Music Assistant · ${info.codec}" else "Music Assistant", info?.bits, info?.sampleRate, info?.kbps, mediaId = id))
+                }
+            }
+            return
         }
         NerdStats.onPlaybackSource(NerdStats.Source(provider, rendition?.bits ?: downloaded?.bits, rendition?.sampleRate ?: downloaded?.sampleRate,
             rendition?.kbps ?: (if (rendition == null && item != null && uri?.let(::videoIdOf) != null)

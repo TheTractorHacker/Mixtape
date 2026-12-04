@@ -165,8 +165,23 @@ private fun QualityBadge(mediaId: String, format: AudioFormatInfo?, onClick: () 
     }
 }
 
+private const val MA_PREFIX = "Music Assistant"
+
+/** The stored file's codec for a Music Assistant song ("FLAC"), or null before it's known. */
+private fun maCodec(source: NerdStats.Source): String? = source.provider.substringAfter("· ", "").trim().ifEmpty { null }
+
 internal fun qualityStatusLabel(source: NerdStats.Source?, format: AudioFormatInfo?, upgrading: Boolean): String {
     if (source == null || source.provider.startsWith("Checking highest")) return if (upgrading) "Upgrading quality" else "Preparing audio"
+    if (source.provider.startsWith(MA_PREFIX)) {
+        val codec = maCodec(source) ?: return "Music Assistant"
+        val lossless = isHighestQuality(source, format)
+        val signal = listOfNotNull(source.bits?.let { "$it-bit" }, source.sampleRate?.let { khzLabel(it) }).joinToString("/")
+        // The stream reaching the phone is 16-bit/44.1 kHz PCM, so it is never called Hi-Res here.
+        val tier = if (lossless) "Lossless" else if ((source.kbps ?: 0) >= 128) "High quality" else "Standard quality"
+        val detail = if (lossless) listOf(codec, signal).filter { it.isNotEmpty() }.joinToString(" ")
+            else listOfNotNull(codec, source.kbps?.let { com.opentune.i18n.Tr.f("{0} kbps", it) }).joinToString(" · ")
+        return listOf(tier, detail).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
     // Dolby: its name, and the channels it carries ("Dolby Atmos · 7.1").
     com.opentune.playback.dolbyName(format)?.let { dolby ->
         val layout = when (format?.channels) { 6 -> "5.1"; 8 -> "7.1"; 10 -> "7.1.2"; 12 -> "7.1.4"; 16 -> "9.1.6"; else -> null }
@@ -206,6 +221,8 @@ private fun khzLabel(hz: Int): String =
 /** Whether [source] is the best there is: lossless, rather than a lossy stream at any bitrate. */
 internal fun isHighestQuality(source: NerdStats.Source?, format: AudioFormatInfo?): Boolean {
     if (source == null || source.provider.startsWith("Checking highest")) return false
+    // Music Assistant sends PCM whatever the file is: what counts is how the file is stored.
+    if (source.provider.startsWith(MA_PREFIX)) return maCodec(source)?.let { c -> LOSSLESS_CODECS.any { c.contains(it, ignoreCase = true) } } == true
     // Some streams (an add-on's DASH or HLS FLAC) name their codec in a way that
     // doesn't say FLAC; no lossy stream runs anywhere near this bitrate, though.
     if ((format?.bitrateKbps ?: 0) >= LOSSLESS_MIN_KBPS) return true
