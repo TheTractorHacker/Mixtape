@@ -286,10 +286,12 @@ object MusicAssistant {
         call(s.url, s.token, command, args)
     }
 
+    private fun client(base: String) = if (_server.value?.url == base) Http.client else Http.connectClient
+
     private fun call(base: String, token: String, command: String, args: JsonObject): JsonElement {
         val body = buildJsonObject { put("command", command); put("args", args) }.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("$base/api").header("Authorization", "Bearer $token").post(body).build()
-        Http.client.newCall(request).execute().use { r ->
+        client(base).newCall(request).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (r.code == 401 || r.code == 403) throw IOException("Music Assistant refused the token")
             if (!r.isSuccessful) throw IOException("Music Assistant answered ${r.code}")
@@ -298,7 +300,7 @@ object MusicAssistant {
     }
 
     private fun rawGet(url: String): String {
-        Http.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        Http.connectClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("The server answered ${r.code}")
             return r.body?.string().orEmpty()
         }

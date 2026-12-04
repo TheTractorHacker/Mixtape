@@ -126,6 +126,39 @@ object Http {
         }
     }
 
+    /**
+     * The one rule that holds whatever else is in the app: it talks only to the
+     * servers you set up yourself (your Music Assistant server, and a Subsonic
+     * server if you add one). A request to any other host fails before a
+     * connection is made, so not even a DNS lookup is sent. Redirects are
+     * followed here, one hop at a time, so a redirect to another host is
+     * refused too (OkHttp's own following would connect before any check).
+     */
+    private val yourServersOnly = okhttp3.Interceptor { chain ->
+        fun check(url: okhttp3.HttpUrl) {
+            val ok = com.opentune.data.ma.MusicAssistant.host() == url.host || com.opentune.data.subsonic.Subsonic.serverHost() == url.host
+            if (!ok) throw java.io.IOException("Blocked: ${url.host} isn't one of your servers")
+        }
+        var request = chain.request()
+        var hops = 0
+        while (true) {
+            check(request.url)
+            val response = chain.proceed(request)
+            val location = response.header("Location")
+            if (response.code !in REDIRECTS || location == null) return@Interceptor response
+            val next = response.request.url.resolve(location) ?: return@Interceptor response
+            if (++hops > 10) { response.close(); throw java.io.IOException("Too many redirects") }
+            response.close()
+            val keepBody = response.code == 307 || response.code == 308
+            request = request.newBuilder().url(next).apply { if (!keepBody) method("GET", null) }.build()
+        }
+        @Suppress("UNREACHABLE_CODE") throw IllegalStateException()
+    }
+    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+
+    /** For the connect check only: the address being tried isn't saved, so it can't be on the list yet. */
+    val connectClient: OkHttpClient by lazy { client.newBuilder().apply { interceptors().remove(yourServersOnly) }.followRedirects(true).followSslRedirects(true).build() }
+
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -133,6 +166,9 @@ object Http {
         .dispatcher(Dispatcher().apply { maxRequestsPerHost = 16 })
         .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
         .addInterceptor(namedForWikimedia)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor(yourServersOnly)
         .apply { if (USAGE_LOGGING_ENABLED) addNetworkInterceptor(usageInterceptor) }
         .build()
 }

@@ -179,6 +179,9 @@ object Subsonic {
         return url(s, "getCoverArt", "id" to url!!.removePrefix(COVER_PREFIX), "size" to size.toString()).toString()
     }
 
+    /** Only the Subsonic server's own host (no Music Assistant). */
+    fun serverHost(): String? = _server.value?.url?.toHttpUrlOrNull()?.host
+
     /** The configured server's host, the only one covers are fetched from besides YouTube's. */
     fun host(): String? = com.opentune.data.ma.MusicAssistant.host() ?: _server.value?.url?.toHttpUrlOrNull()?.host
 
