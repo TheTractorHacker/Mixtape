@@ -70,6 +70,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.SubtitlesOff
+import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Info
@@ -347,6 +348,7 @@ fun PlayerLayout(
     var showRemix by remember { mutableStateOf(false) }
     var showCast by remember { mutableStateOf(false) }
     var showOutput by remember { mutableStateOf(false) }
+    var showSpeakers by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
     var showComments by remember { mutableStateOf(false) }
@@ -1428,6 +1430,14 @@ fun PlayerLayout(
             onDismiss = { showOutput = false },
             onCast = { showOutput = false; showCast = true },
             onPipeline = { showOutput = false; showSignal = true },
+            onSpeakers = { showOutput = false; showSpeakers = true },
+        )
+        if (showSpeakers) com.opentune.ui.cast.SpeakersSheet(
+            songs = state.queue,
+            startIndex = state.currentIndex.coerceAtLeast(0),
+            positionMs = position,
+            onDismiss = { showSpeakers = false },
+            onSent = { if (state.isPlaying) actions.togglePlay() },
         )
         if (showCast) com.opentune.ui.cast.CastSheet(onDismiss = { showCast = false })
         if (showSleep) SleepTimerDialog(onDismiss = { showSleep = false })
@@ -1439,6 +1449,7 @@ fun PlayerLayout(
                 asPage = true,
                 tools = { close ->
                     MenuRow(Icons.Rounded.Route, "Signal path") { close(); showSignal = true }
+                    MenuRow(Icons.Rounded.Speaker, "Play on speakers") { close(); showSpeakers = true }
                     MenuRow(Icons.Rounded.Bedtime, sleepLabel ?: "Sleep timer") { close(); showSleep = true }
                     MenuRow(Icons.Rounded.Tune, "Lyrics offset") { close(); showOffset = true }
                     MenuRow(if (state.ui.lyricsPreview) Icons.Rounded.SubtitlesOff else Icons.Rounded.Subtitles, if (state.ui.lyricsPreview) "Hide lyrics preview" else "Show lyrics preview") {

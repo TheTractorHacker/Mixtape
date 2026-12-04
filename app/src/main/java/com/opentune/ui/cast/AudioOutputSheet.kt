@@ -47,7 +47,7 @@ import com.opentune.ui.player.rememberOutputRoute
  * full signal path. Cast and the pipeline each open their own sheet.
  */
 @Composable
-fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -> Unit) {
+fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -> Unit, onSpeakers: () -> Unit = {}) {
     val route = rememberOutputRoute()
     val haptics = rememberHaptics()
     // The device itself, not the line about it: that line is in the app's language.
@@ -63,6 +63,12 @@ fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -
                 subtitle = if (casting == null) "Playing here" else "Silent here while casting",
                 selected = casting == null,
             ) { haptics.tick(); onDismiss() }
+            OutputRow(
+                icon = Icons.Rounded.Speaker,
+                title = "Speakers",
+                subtitle = "Music Assistant players, one or several together",
+                chevron = true,
+            ) { haptics.tick(); onSpeakers() }
             OutputRow(
                 icon = Icons.Rounded.Cast,
                 title = "Cast",

@@ -7,12 +7,6 @@
     <!-- Casting: finding TVs and speakers on the Wi-Fi. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- Naming a song playing nearby; only asked for when that's used. -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Scanning a TV's sign-in code in the app; only asked for when that's used. -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <!-- Approximate only: used once to find radio stations nearby, never kept. -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <!-- Downloads run as a WorkManager foreground job. -->
@@ -44,11 +38,6 @@
 
     <!-- Nothing here is required hardware. Television has its own app (:tv). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <uses-feature android:name="android.hardware.location" android:required="false" />
-    <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <!-- Mixtape's own USB DAC driver (Bit-perfect output, direct driver). -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
@@ -72,63 +61,12 @@
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Mixtape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout">
-            <!-- Turning, folding, unfolding and resizing the window are handled by the
-                 Compose UI, which picks its layout from the window's size, so pages,
-                 scroll positions and the player stay as they were rather than the
-                 activity starting over. -->
-            <!-- The TV home screen's row of apps. -->
-            <!-- Open YouTube Music and YouTube links: songs, playlists, albums, channels.
-                 Not autoVerify: these domains aren't ours, so the user picks Mixtape. -->
-            <intent-filter tools:ignore="AppLinkWarning">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:host="music.youtube.com" />
-                <data android:host="www.youtube.com" />
-                <data android:host="youtube.com" />
-                <data android:host="m.youtube.com" />
-                <data android:host="youtu.be" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="opentune" android:host="pair" />
-            </intent-filter>
-            <intent-filter tools:ignore="AppLinkWarning">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="justshivv.github.io" android:pathPrefix="/Opentune/pair/" />
-            </intent-filter>
-            <!-- Invites to a Listen together room: opentune://together/<code>. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="opentune" android:host="together" />
-            </intent-filter>
-            <!-- GitHub Pages cannot publish assetlinks.json at the domain root;
-                 browsers use the invite landing page when Android has no default handler. -->
-            <intent-filter tools:ignore="AppLinkWarning">
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="justshivv.github.io" android:pathPrefix="/Opentune/together/" />
-            </intent-filter>
-            <!-- "Play … on Mixtape" from the Assistant. -->
+<!-- "Play … on Mixtape" from the Assistant. -->
             <intent-filter>
                 <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <!-- Shared links ("Share to Mixtape"). -->
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-            </intent-filter>
-        </activity>
+            </activity>
 
         <!-- MainActivity stays enabled for links, notifications and TV; only launcher aliases change. -->
         <activity-alias android:name=".icon.Classic" android:targetActivity=".MainActivity"

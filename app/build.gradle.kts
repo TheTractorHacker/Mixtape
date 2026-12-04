@@ -14,8 +14,8 @@ android {
         applicationId = "app.mixtape"
         minSdk = 26
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.1.0"
+        versionCode = 700
+        versionName = "0.7.0"
         // This version's store changelog, shown as What's new when a release
         // goes out before the app's own notes for it are written.
         val changelog = rootProject.file("fastlane/metadata/android/en-US/changelogs/$versionCode.txt")
@@ -28,14 +28,14 @@ android {
     // A release key from the environment (CI secrets) when there is one;
     // otherwise release builds are signed with the debug key so they still
     // install. See .github/workflows/release.yml.
-    val releaseKeystore = System.getenv("OPENTUNE_KEYSTORE")?.let(::file)?.takeIf { it.exists() }
+    val releaseKeystore = (System.getenv("MIXTAPE_KEYSTORE") ?: System.getenv("OPENTUNE_KEYSTORE"))?.let(::file)?.takeIf { it.exists() }
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = releaseKeystore
-                storePassword = System.getenv("OPENTUNE_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("OPENTUNE_KEY_ALIAS")
-                keyPassword = System.getenv("OPENTUNE_KEY_PASSWORD")
+                storePassword = (System.getenv("MIXTAPE_KEYSTORE_PASSWORD") ?: System.getenv("OPENTUNE_KEYSTORE_PASSWORD"))
+                keyAlias = (System.getenv("MIXTAPE_KEY_ALIAS") ?: System.getenv("OPENTUNE_KEY_ALIAS"))
+                keyPassword = (System.getenv("MIXTAPE_KEY_PASSWORD") ?: System.getenv("OPENTUNE_KEY_PASSWORD"))
             }
         }
     }
@@ -44,11 +44,11 @@ android {
 
     buildTypes {
         release {
-            // Shrinking only: nothing renamed or optimized (see proguard-rules.pro),
-            // because stream resolution reaches NewPipe, Rhino, Ktor and others by
-            // reflection. Unused library code and resources go.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Not shrunk: this build can't be tried on a device before it ships, and R8
+            // has removed things reached by reflection before. Bigger, but it behaves
+            // as the debug build does.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
