@@ -35,9 +35,13 @@ fun main(args: Array<String>) {
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { Http.client })) }
             .build()
     }
+    // What was playing last time comes back paused, and is written again every few seconds while it plays.
+    Session.restoreInto(player)
+    Thread({ while (true) { Thread.sleep(4_000); Session.save(player.state.value) } }, "mixtape-session").apply { isDaemon = true; start() }
     application {
         Window(
             onCloseRequest = {
+                Session.save(player.state.value)
                 player.stop()
                 MaPlaybackShutdown.release()
                 exitApplication()

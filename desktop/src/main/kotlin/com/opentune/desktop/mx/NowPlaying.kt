@@ -76,13 +76,27 @@ internal fun parseLrc(lrc: String): List<Pair<Long, String>> {
     }.sortedBy { it.first }
 }
 
-/** The full-window player: the cover and controls on the left, the lyrics following the song on the right. */
+/**
+ * The full-window player. With lyrics: the cover and controls on the left, the lyrics following the song on the
+ * right. Without them (or while they load) the player is centred at a comfortable width, not half empty.
+ */
 @Composable
 internal fun NowPlaying(st: Player.State, onClose: () -> Unit, onOpen: (Page) -> Unit) {
     val song = st.current ?: return
-    Row(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-        PlayerColumn(song, st, onClose, onOpen, Modifier.weight(0.9f).fillMaxHeight())
-        LyricsColumn(song, st, Modifier.weight(1.1f).fillMaxHeight())
+    val lyrics by produceState<Pair<String?, String?>?>(null, song.videoId) {
+        value = null
+        value = withContext(Dispatchers.IO) { MusicAssistant.lyrics(song.videoId) }
+    }
+    val has = !lyrics?.first.isNullOrBlank() || !lyrics?.second.isNullOrBlank()
+    if (has) {
+        Row(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 22.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+            PlayerColumn(song, st, onClose, onOpen, Modifier.weight(0.9f).fillMaxHeight())
+            LyricsColumn(lyrics, st, Modifier.weight(1.1f).fillMaxHeight())
+        }
+    } else {
+        Box(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp), contentAlignment = Alignment.Center) {
+            PlayerColumn(song, st, onClose, onOpen, Modifier.widthIn(max = 520.dp).fillMaxHeight())
+        }
     }
 }
 
@@ -167,12 +181,9 @@ private fun SleepButton(st: Player.State) {
 }
 
 @Composable
-private fun LyricsColumn(song: Song, st: Player.State, modifier: Modifier) {
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("From Music Assistant", fontSize = 13.sp, color = dim, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        }
-        Loaded(song.videoId, { MusicAssistant.lyrics(song.videoId) }) { lyrics ->
+private fun LyricsColumn(lyrics: Pair<String?, String?>?, st: Player.State, modifier: Modifier) {
+    Column(modifier.padding(top = 48.dp)) {
+        run {
             val synced = remember(lyrics) { lyrics?.second?.takeIf { it.isNotBlank() }?.let(::parseLrc)?.map { LyricLine(it.first, it.second) } }
             when {
                 synced != null && synced.isNotEmpty() -> {
@@ -190,10 +201,9 @@ private fun LyricsColumn(song: Song, st: Player.State, modifier: Modifier) {
                         }
                     }
                 }
-                !lyrics?.first.isNullOrBlank() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
-                    item { Text(lyrics!!.first!!, fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)) }
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
+                    item { Text(lyrics?.first.orEmpty(), fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 32.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)) }
                 }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No lyrics for this song.", color = dim) }
             }
         }
     }

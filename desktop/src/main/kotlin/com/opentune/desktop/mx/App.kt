@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -128,7 +129,10 @@ fun MixtapeApp() {
 internal fun Backdrop(content: @Composable () -> Unit) {
     val tint = LocalTint.current
     val base = MaterialTheme.colorScheme.background
-    val target by androidx.compose.animation.animateColorAsState(tint ?: base, tween(700), label = "tint")
+    // On a light page the cover's colour is only a pastel wash, so the dark text on top of it stays readable.
+    val light = base.luminance() > 0.5f
+    val wash = if (tint != null && light) androidx.compose.ui.graphics.lerp(tint, base, 0.8f) else tint
+    val target by androidx.compose.animation.animateColorAsState(wash ?: base, tween(700), label = "tint")
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to target, 0.62f to base, 1f to base))) { content() }
 }
 
@@ -494,7 +498,7 @@ private fun SearchView(nav: Nav, query: String) {
 private fun HomeView(nav: Nav) {
     Loaded("home", { Triple(MusicAssistant.recentlyPlayed(20), MusicAssistant.recentlyAdded(20), runCatching { MusicAssistant.home() }.getOrDefault(emptyList())) }) { (recent, added, shelves) ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp, 8.dp, 24.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            item { PageTitle("Home") }
+            item { Front() }
             if (recent.isNotEmpty()) item { SongShelf("Recently played", recent) }
             if (added.isNotEmpty()) item { SongShelf("Recently added", added) }
             items(shelves.filter { it.items.isNotEmpty() }, key = { it.title }) { ShelfRow(nav, it) }

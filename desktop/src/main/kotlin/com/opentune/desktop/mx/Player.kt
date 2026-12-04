@@ -71,6 +71,19 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
     @Volatile private var volume = 1f
     @Volatile private var sink: PcmSink? = null
     private var worker: Thread? = null
+    /** A restored queue that hasn't started yet: the first press of play begins it where it was left. */
+    @Volatile private var armed = false
+
+    /** When the queue runs out, more of the library follows instead of silence. Off in tests that count songs. */
+    @Volatile var keepGoing = true
+
+    /** Puts a queue back as it was (after a restart) without playing it: [toggle] starts it from [positionMs]. */
+    fun restore(songs: List<Song>, index: Int, positionMs: Long, durationMs: Long) {
+        if (songs.isEmpty() || _state.value.queue.isNotEmpty()) return
+        baseQueue = songs
+        armed = true; paused = true
+        _state.value = _state.value.copy(queue = songs, index = index.coerceIn(songs.indices), positionMs = positionMs, durationMs = durationMs, playing = false)
+    }
 
     fun playQueue(songs: List<Song>, index: Int) {
         if (songs.isEmpty()) return
@@ -107,6 +120,7 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
     fun toggle() {
         val s = _state.value
         if (s.current == null) return
+        if (armed) { start(s.positionMs); return }
         paused = !paused
         _state.value = s.copy(playing = !paused)
         if (paused) sink?.pause() else sink?.resume()
@@ -151,7 +165,7 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
     private fun start(fromMs: Long) {
         val song = _state.value.current ?: return
         val mine = synchronized(lock) { ++generation }
-        paused = false
+        paused = false; armed = false
         sink?.close(); sink = null
         _state.value = _state.value.copy(playing = true, loading = true, error = null, positionMs = fromMs, durationMs = _state.value.durationMs)
         worker = Thread({ run(song, fromMs, mine) }, "mixtape-player").apply { isDaemon = true; start() }
@@ -211,8 +225,20 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
             s.repeat == Repeat.ONE -> start(0)
             s.index + 1 < s.queue.size -> { _state.value = s.copy(index = s.index + 1); start(0) }
             s.repeat == Repeat.ALL -> { _state.value = s.copy(index = 0); start(0) }
+            keepGoing && more(s) -> {}
             else -> { sink?.close(); sink = null; _state.value = s.copy(playing = false, positionMs = 0) }
         }
+    }
+
+    /** Appends a shuffled pick from the library that isn't already queued and plays on into it. */
+    private fun more(s: State): Boolean {
+        val have = s.queue.map { it.videoId }.toSet()
+        val extra = runCatching { runBlocking { MusicAssistant.randomTracks(30) } }.getOrDefault(emptyList()).filter { it.videoId !in have }
+        if (extra.isEmpty()) return false
+        baseQueue = baseQueue + extra
+        _state.value = s.copy(queue = s.queue + extra, index = s.queue.size)
+        start(0)
+        return true
     }
 
     /** Volume as a gain on the 16-bit samples. */
