@@ -220,6 +220,7 @@ private fun Sidebar(nav: Nav) {
         Spacer(Modifier.weight(1f))
         val server by MusicAssistant.server.collectAsState()
         Text(server?.name ?: server?.url.orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp, 0.dp))
+        Text("Version ${com.opentune.core.BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp, 0.dp))
         TextButton({ player.stop(); MusicAssistant.disconnect() }) { Text("Disconnect", color = Muted) }
     }
 }

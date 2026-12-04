@@ -30,6 +30,11 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: The release tag must be the app's version
+        shell: bash
+        run: |
+          app=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          if [ "v$app" != "$TAG" ]; then echo "Release tag $TAG doesn't match the app version v$app: Android and Windows must share one version"; exit 1; fi
       - name: WiX (for the .msi)
         shell: pwsh
         run: |
