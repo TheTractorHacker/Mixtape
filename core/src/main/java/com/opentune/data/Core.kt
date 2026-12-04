@@ -55,6 +55,7 @@ object Core {
         com.opentune.data.together.Together.init(app)
         LastFm.init(app)
         Subsonic.init(app)
+        com.opentune.data.ma.MusicAssistant.init(app)
         ListenBrainz.init(app)
         com.opentune.data.discord.DiscordRpc.init(app)
         com.opentune.data.config.HomeDismissals.init(app)

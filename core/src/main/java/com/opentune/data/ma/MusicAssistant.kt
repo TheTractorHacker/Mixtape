@@ -1,0 +1,386 @@
+package com.opentune.data.ma
+
+import android.content.Context
+import com.opentune.data.DebugLog as Log
+import com.opentune.data.Http
+import com.opentune.data.model.BrowseItem
+import com.opentune.data.model.BrowseType
+import com.opentune.data.model.HomeShelf
+import com.opentune.data.model.ShelfItem
+import com.opentune.data.model.Song
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/**
+ * Your Music Assistant server, the app's only music source.
+ *
+ * Talks to MA's HTTP command API (`POST /api` with a bearer token), which
+ * mirrors the WebSocket commands. Songs are [Song]s whose id is [PREFIX] plus
+ * the MA item URI (`ma:library://track/12`). Albums, artists and playlists are
+ * browse ids built the same way. Covers are stored as `ma://image/<proxy_id>`,
+ * carrying no host or token, and turned into a real `/imageproxy` URL only when
+ * an image is loaded ([resolveCover]).
+ *
+ * The long-lived token is kept in the Android Keystore ([SecureStore]) and is
+ * never written to any log.
+ */
+object MusicAssistant {
+    const val PREFIX = "ma:"
+    private const val COVER_PREFIX = "ma://image/"
+    private const val TAG = "MusicAssistant"
+    private const val K_URL = "url"
+    private const val K_TOKEN = "token"
+    private const val K_SERVER_ID = "server_id"
+
+    data class Server(val url: String, val token: String, val serverId: String?, val name: String?)
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private var store: SecureStore? = null
+    private val _server = MutableStateFlow<Server?>(null)
+    val server: StateFlow<Server?> = _server.asStateFlow()
+
+    fun init(context: Context) {
+        val s = SecureStore(context)
+        store = s
+        val url = s.get(K_URL)
+        val token = s.get(K_TOKEN)
+        if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null)
+    }
+
+    // ---- Ids ----------------------------------------------------------------------
+
+    fun isMa(id: String?) = id?.startsWith(PREFIX) == true
+
+    /** `library://track/12` for `ma:library://track/12`. */
+    fun uriOf(id: String): String = id.removePrefix(PREFIX)
+
+    /** A parsed MA item URI: provider (instance or domain), media type and item id. */
+    data class Uri(val provider: String, val type: String, val itemId: String) {
+        override fun toString() = "$provider://$type/$itemId"
+    }
+
+    fun parseUri(idOrUri: String): Uri? {
+        val u = idOrUri.removePrefix(PREFIX)
+        val scheme = u.indexOf("://")
+        if (scheme <= 0) return null
+        val rest = u.substring(scheme + 3)
+        val slash = rest.indexOf('/')
+        if (slash <= 0 || slash == rest.length - 1) return null
+        return Uri(u.substring(0, scheme), rest.substring(0, slash), rest.substring(slash + 1))
+    }
+
+    fun browseType(browseId: String): BrowseType = when (parseUri(browseId)?.type) {
+        "album" -> BrowseType.ALBUM
+        "artist" -> BrowseType.ARTIST
+        "playlist" -> BrowseType.PLAYLIST
+        else -> BrowseType.OTHER
+    }
+
+    // ---- Connecting ---------------------------------------------------------------
+
+    /**
+     * Checks that [address] is a Music Assistant server (`GET /info`), that the
+     * token is accepted, and remembers both. A scheme is optional: http is tried
+     * after https, since a server on a VPN or home network is usually plain http.
+     * The token is only sent to a server whose `/info` identifies as MA.
+     */
+    suspend fun connect(address: String, token: String): Result<Server> = withContext(Dispatchers.IO) {
+        runCatching {
+            val clean = token.trim()
+            require(clean.isNotEmpty()) { "Paste the long-lived token from Music Assistant" }
+            val candidates = baseUrls(address)
+            require(candidates.isNotEmpty()) { "That doesn't look like a server address" }
+            var last: Throwable? = null
+            for (base in candidates) {
+                val attempt = runCatching {
+                    val info = rawGet("$base/info")
+                    val obj = json.parseToJsonElement(info).jsonObject
+                    if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
+                    // The token is only checked after the server proved to be MA.
+                    call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
+                    Server(base, clean, obj["server_id"].string(), obj["name"].string())
+                }
+                attempt.onSuccess { s ->
+                    store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId)
+                    _server.value = s
+                    return@runCatching s
+                }
+                last = attempt.exceptionOrNull()
+            }
+            throw last ?: IOException("Couldn't reach the server")
+        }
+    }
+
+    fun disconnect() {
+        store?.put(K_URL, null); store?.put(K_TOKEN, null); store?.put(K_SERVER_ID, null)
+        _server.value = null
+    }
+
+    // ---- Library ------------------------------------------------------------------
+
+    suspend fun tracks(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<Song> =
+        items("music/tracks/library_items", favorite, search, limit, offset, orderBy).map(::song)
+
+    suspend fun albums(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
+        items("music/albums/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ALBUM) }
+
+    suspend fun artists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
+        items("music/artists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ARTIST) }
+
+    suspend fun playlists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
+        items("music/playlists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.PLAYLIST) }
+
+    suspend fun albumTracks(browseId: String): List<Song> = withUri(browseId) { u ->
+        call("music/albums/album_tracks", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map(::song)
+    }
+
+    suspend fun playlistTracks(browseId: String): List<Song> = withUri(browseId) { u ->
+        val all = ArrayList<Song>()
+        var page = 0
+        while (page < MAX_PAGES) {
+            val chunk = call("music/playlists/playlist_tracks", buildJsonObject {
+                put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider); put("page", page)
+            }).list().map(::song)
+            if (chunk.isEmpty()) break
+            all += chunk
+            page++
+        }
+        all.distinctBy { it.videoId }
+    }
+
+    suspend fun artistAlbums(browseId: String): List<BrowseItem> = withUri(browseId) { u ->
+        call("music/artists/artist_albums", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map { browse(it, BrowseType.ALBUM) }
+    }
+
+    suspend fun artistTracks(browseId: String): List<Song> = withUri(browseId) { u ->
+        call("music/artists/artist_tracks", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map(::song)
+    }
+
+    /** An album, artist or playlist by id, for its title and cover. */
+    suspend fun item(browseId: String): BrowseItem = withUri(browseId) { u ->
+        val type = when (u.type) { "album" -> BrowseType.ALBUM; "artist" -> BrowseType.ARTIST; "playlist" -> BrowseType.PLAYLIST; else -> BrowseType.OTHER }
+        val command = "music/${u.type}s/get_${u.type}"
+        browse(call(command, buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).obj(), type)
+    }
+
+    data class Results(val songs: List<Song>, val albums: List<BrowseItem>, val artists: List<BrowseItem>, val playlists: List<BrowseItem>)
+
+    suspend fun search(query: String, limit: Int = 25): Results {
+        val r = call("music/search", buildJsonObject {
+            put("search_query", query)
+            put("media_types", JsonArray(listOf("track", "album", "artist", "playlist").map(::JsonPrimitive)))
+            put("limit", limit)
+        }).obj()
+        return Results(
+            r["tracks"].list().map(::song),
+            r["albums"].list().map { browse(it, BrowseType.ALBUM) },
+            r["artists"].list().map { browse(it, BrowseType.ARTIST) },
+            r["playlists"].list().map { browse(it, BrowseType.PLAYLIST) },
+        )
+    }
+
+    suspend fun recentlyPlayed(limit: Int = 30): List<Song> =
+        call("music/recently_played_items", buildJsonObject { put("limit", limit) }).list().filter { it.obj()["media_type"].string() == "track" }.map(::song)
+
+    suspend fun recentlyAdded(limit: Int = 30): List<Song> =
+        call("music/recently_added_tracks", buildJsonObject { put("limit", limit) }).list().map(::song)
+
+    /** MA's own home feed: its recommendation folders become shelves. */
+    suspend fun home(): List<HomeShelf> =
+        shelvesFrom(call("music/recommendations", buildJsonObject {}))
+
+    // ---- Likes and history -------------------------------------------------------------
+
+    suspend fun setFavorite(songId: String, favorite: Boolean) {
+        val u = parseUri(songId) ?: return
+        if (favorite) call("music/favorites/add_item", buildJsonObject { put("item", u.toString()) })
+        else {
+            val libraryId = libraryItemId(u) ?: return
+            call("music/favorites/remove_item", buildJsonObject { put("media_type", u.type); put("library_item_id", libraryId) })
+        }
+    }
+
+    /** A provider item's id in MA's own library, which favorites are keyed by. */
+    private suspend fun libraryItemId(u: Uri): String? {
+        if (u.provider == "library") return u.itemId
+        val track = call("music/tracks/get_track", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).obj()
+        return track["item_id"].string()?.takeIf { track["provider"].string() == "library" }
+    }
+
+    private fun mapping(u: Uri): JsonObject = buildJsonObject {
+        put("item_id", u.itemId); put("provider", u.provider); put("media_type", u.type); put("name", ""); put("uri", u.toString())
+    }
+
+    suspend fun markPlayed(songId: String, seconds: Int, fullyPlayed: Boolean) {
+        val u = parseUri(songId) ?: return
+        runCatching {
+            call("music/mark_played", buildJsonObject {
+                put("media_item", mapping(u)); put("fully_played", fullyPlayed); put("seconds_played", seconds)
+            })
+        }.onFailure { Log.w(TAG, "mark_played failed", it) }
+    }
+
+    /** The synced (LRC) or plain lyrics MA holds for a track, or null. */
+    suspend fun lyrics(songId: String): Pair<String?, String?>? = runCatching {
+        val u = parseUri(songId) ?: return null
+        val track = call("music/tracks/get_track", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).obj()
+        val r = call("metadata/get_track_lyrics", buildJsonObject { put("track", track) })
+        val arr = (r as? JsonArray)?.map { it.string() } ?: emptyList()
+        if (arr.size >= 2) arr[0] to arr[1] else if (arr.size == 1) arr[0] to null else null
+    }.getOrNull()
+
+    // ---- Covers ---------------------------------------------------------------------
+
+    fun coverRef(proxyId: String?): String? = proxyId?.takeIf { it.isNotBlank() }?.let { "$COVER_PREFIX$it" }
+    fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true
+
+    /** The real `/imageproxy` URL for a [coverRef] at [size] pixels (snapped to what MA serves), or the input unchanged. */
+    fun resolveCover(url: String?, size: Int = 512): String? {
+        if (!isCoverRef(url)) return url
+        val s = _server.value ?: return null
+        val base = s.url.toHttpUrlOrNull() ?: return null
+        val px = intArrayOf(80, 160, 256, 512, 1024).firstOrNull { it >= size } ?: 1024
+        return base.newBuilder().addPathSegment("imageproxy").addPathSegment(url!!.removePrefix(COVER_PREFIX))
+            .addQueryParameter("size", px.toString()).addQueryParameter("fmt", "jpeg").build().toString()
+    }
+
+    /** The configured server's host, the only one covers are fetched from. */
+    fun host(): String? = _server.value?.url?.toHttpUrlOrNull()?.host
+
+    // ---- Requests ---------------------------------------------------------------
+
+    private suspend fun items(command: String, favorite: Boolean, search: String?, limit: Int, offset: Int, orderBy: String): List<JsonElement> =
+        call(command, buildJsonObject {
+            if (favorite) put("favorite", true)
+            if (!search.isNullOrBlank()) put("search", search)
+            put("limit", limit); put("offset", offset); put("order_by", orderBy)
+        }).list()
+
+    private suspend fun <T> withUri(browseId: String, block: suspend (Uri) -> T): T =
+        block(parseUri(browseId) ?: throw IOException("Not a Music Assistant item: $browseId"))
+
+    private suspend fun call(command: String, args: JsonObject): JsonElement = withContext(Dispatchers.IO) {
+        val s = _server.value ?: throw IOException("No Music Assistant server connected")
+        call(s.url, s.token, command, args)
+    }
+
+    private fun call(base: String, token: String, command: String, args: JsonObject): JsonElement {
+        val body = buildJsonObject { put("command", command); put("args", args) }.toString().toRequestBody("application/json".toMediaType())
+        val request = Request.Builder().url("$base/api").header("Authorization", "Bearer $token").post(body).build()
+        Http.client.newCall(request).execute().use { r ->
+            val text = r.body?.string().orEmpty()
+            if (r.code == 401 || r.code == 403) throw IOException("Music Assistant refused the token")
+            if (!r.isSuccessful) throw IOException("Music Assistant answered ${r.code}")
+            return if (text.isBlank()) JsonNull else json.parseToJsonElement(text)
+        }
+    }
+
+    private fun rawGet(url: String): String {
+        Http.client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("The server answered ${r.code}")
+            return r.body?.string().orEmpty()
+        }
+    }
+
+    internal fun baseUrls(address: String): List<String> {
+        val trimmed = address.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return emptyList()
+        val tries = if ("://" in trimmed) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
+        return tries.mapNotNull { it.toHttpUrlOrNull()?.toString()?.trimEnd('/') }
+    }
+
+    // ---- Mapping ----------------------------------------------------------------
+
+    internal fun song(e: JsonElement): Song {
+        val o = e.obj()
+        val seconds = o["duration"].double()?.toLong()
+        val artists = o["artists"].list().mapNotNull { it.obj()["name"].string() }
+        val album = o["album"].obj()
+        val artist0 = o["artists"].list().firstOrNull()?.obj()
+        return Song(
+            videoId = PREFIX + o["uri"].string().orEmpty(),
+            title = o["name"].string().orEmpty() + o["version"].string()?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty(),
+            artist = artists.joinToString(", ").ifEmpty { o["artist_str"].string().orEmpty() },
+            thumbnailUrl = coverRef(imageId(o) ?: imageId(album)),
+            durationText = seconds?.takeIf { it > 0 }?.let { "%d:%02d".format(it / 60, it % 60) },
+            artistId = artist0?.get("uri").string()?.let { PREFIX + it },
+            albumId = album["uri"].string()?.let { PREFIX + it },
+            albumName = album["name"].string(),
+            isExplicit = o["metadata"].obj()["explicit"].bool(),
+        )
+    }
+
+    internal fun browse(e: JsonElement, type: BrowseType): BrowseItem {
+        val o = e.obj()
+        val subtitle = when (type) {
+            BrowseType.ALBUM -> o["artists"].list().mapNotNull { it.obj()["name"].string() }.joinToString(", ")
+            BrowseType.PLAYLIST -> o["owner"].string().orEmpty()
+            else -> ""
+        }
+        return BrowseItem(
+            browseId = PREFIX + o["uri"].string().orEmpty(),
+            title = o["name"].string().orEmpty(),
+            subtitle = subtitle,
+            thumbnailUrl = coverRef(imageId(o)),
+            type = type,
+            explicit = o["metadata"].obj()["explicit"].bool() == true,
+        )
+    }
+
+    /** The first image's proxy id, from `image` or `metadata.images`. */
+    private fun imageId(o: JsonObject): String? {
+        o["image"].obj()["proxy_id"].string()?.let { return it }
+        o["metadata"].obj()["images"].list().firstNotNullOfOrNull { it.obj()["proxy_id"].string() }?.let { return it }
+        return null
+    }
+
+    internal fun shelfItem(e: JsonElement): ShelfItem? {
+        val o = e.obj()
+        val uri = o["uri"].string() ?: return null
+        val title = o["name"].string().orEmpty()
+        val cover = coverRef(imageId(o))
+        return when (o["media_type"].string()) {
+            "track" -> song(o).let { ShelfItem(it.title, it.artist, it.thumbnailUrl, it.videoId, null) }
+            "album" -> ShelfItem(title, o["artists"].list().mapNotNull { it.obj()["name"].string() }.joinToString(", "), cover, null, PREFIX + uri)
+            "artist", "playlist" -> ShelfItem(title, "", cover, null, PREFIX + uri)
+            else -> null
+        }
+    }
+
+    internal fun shelvesFrom(feed: JsonElement): List<HomeShelf> = feed.list().mapNotNull { folder ->
+        val o = folder.obj()
+        val items = o["items"].list().mapNotNull(::shelfItem)
+        if (items.isEmpty()) null else HomeShelf(o["name"].string().orEmpty(), items, o["subtitle"].string().orEmpty())
+    }
+
+    private fun JsonElement?.obj(): JsonObject = this as? JsonObject ?: JsonObject(emptyMap())
+    private fun JsonElement?.list(): List<JsonElement> = (this as? JsonArray) ?: emptyList()
+    private fun JsonElement?.string(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+    private fun JsonElement?.int(): Int? = (this as? JsonPrimitive)?.intOrNull
+    private fun JsonElement?.double(): Double? = (this as? JsonPrimitive)?.doubleOrNull
+    private fun JsonElement?.bool(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
+
+    private const val MAX_PAGES = 40
+}
