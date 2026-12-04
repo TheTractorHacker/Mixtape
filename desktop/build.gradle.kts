@@ -150,8 +150,8 @@ compose.desktop {
             // around createDistributable's app image by CI (see packaging/appimage.sh).
             targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Mixtape"
-            // Installers need MAJOR.MINOR.BUILD with MAJOR above 0; the app's own version shows inside.
-            packageVersion = "1.0.$appVersionCode"
+            // Installers need MAJOR.MINOR.BUILD with MAJOR above 0. From 1.0.0 on that is the app's own version.
+            packageVersion = if (appVersionName.substringBefore('.').toInt() >= 1) appVersionName else "1.0.$appVersionCode"
             description = "A music player for your Music Assistant server"
             vendor = "Mixtape"
             // What jlink's scan suggests, plus java.naming (OkHttp's certificate check) and EC ciphers for HTTPS.

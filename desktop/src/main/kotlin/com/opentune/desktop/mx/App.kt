@@ -1,11 +1,18 @@
 package com.opentune.desktop.mx
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,40 +29,40 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -70,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -96,25 +104,32 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Ink = Color(0xFF0E0E13)
-private val Panel = Color(0xFF16161D)
-private val Raised = Color(0xFF1E1E27)
-private val Accent = Color(0xFFFF5C7A)
-private val Muted = Color(0xFF9A9AA8)
+internal val dim: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+internal val ink: Color @Composable get() = MaterialTheme.colorScheme.onSurface
 
 @Composable
 fun MixtapeApp() {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Accent, onPrimary = Color.White, background = Ink, surface = Panel, onSurface = Color(0xFFF2F2F7),
-            surfaceVariant = Raised, onSurfaceVariant = Muted, secondary = Accent,
-        ),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = Ink) {
-            val server by MusicAssistant.server.collectAsState()
-            if (server == null) ConnectScreen() else MainScreen()
+    val st by player.state.collectAsState()
+    val blur by UiSettings.blur.collectAsState()
+    val cover = st.current?.thumbnailUrl
+    val tint by produceState<Color?>(null, cover) { value = withContext(Dispatchers.IO) { CoverTint.of(cover) } }
+    MixtapeTheme(if (blur) tint else null) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Backdrop {
+                val server by MusicAssistant.server.collectAsState()
+                if (server == null) ConnectScreen() else Shell()
+            }
         }
     }
+}
+
+/** The page's own colour at the bottom and the playing cover's colour washing down from the top. */
+@Composable
+internal fun Backdrop(content: @Composable () -> Unit) {
+    val tint = LocalTint.current
+    val base = MaterialTheme.colorScheme.background
+    val target by androidx.compose.animation.animateColorAsState(tint ?: base, tween(700), label = "tint")
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to target, 0.62f to base, 1f to base))) { content() }
 }
 
 // ---- Connect ------------------------------------------------------------------------------
@@ -136,21 +151,21 @@ private fun ConnectScreen() {
         }
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.width(460.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Rounded.LibraryMusic, null, tint = Accent, modifier = Modifier.size(40.dp))
-                Text("Mixtape", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(38.dp))
+                Text("Mixtape", fontSize = 32.sp, fontWeight = FontWeight.Bold)
             }
-            Text("Your music, from your own Music Assistant server. Nothing else is ever contacted.", color = Muted)
-            OutlinedTextField(address, { address = it }, label = { Text("Server address") }, placeholder = { Text("http://10.0.0.4:8095") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Your music, from your own Music Assistant server. Nothing else is ever contacted.", color = dim)
+            OutlinedTextField(address, { address = it }, label = { Text("Server address") }, placeholder = { Text("http://10.0.0.4:8095") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
             OutlinedTextField(
-                token, { token = it }, label = { Text("Long-lived token") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                token, { token = it }, label = { Text("Long-lived token") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }),
             )
-            Text("Without http:// or https:// the address is taken as https. Create the token in the Music Assistant web page, from your user profile.", color = Muted, fontSize = 12.sp)
+            Text("Without http:// or https:// the address is taken as https. Create the token in the Music Assistant web page, from your user profile.", color = dim, fontSize = 12.sp)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button({ connect() }, enabled = !busy && address.isNotBlank() && token.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Button({ connect() }, enabled = !busy && address.isNotBlank() && token.isNotBlank(), modifier = Modifier.fillMaxWidth().height(46.dp), shape = CircleShape) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Connect")
             }
         }
@@ -164,7 +179,7 @@ internal fun friendly(e: Throwable): String = when {
     else -> e.message?.take(200) ?: "Something went wrong."
 }
 
-// ---- Navigation -----------------------------------------------------------------------------
+// ---- Navigation ------------------------------------------------------------------------------
 
 internal sealed interface Page {
     data object Home : Page
@@ -173,82 +188,146 @@ internal sealed interface Page {
     data object Albums : Page
     data object Artists : Page
     data object Playlists : Page
+    data object Settings : Page
     data class Search(val query: String) : Page
     data class Detail(val id: String, val type: BrowseType, val title: String) : Page
 }
 
-private class Nav {
+/** Set by the picture tests to open the window on a page. */
+internal var debugStart: Page? = null
+internal var debugNowPlaying = false
+
+internal class Nav {
     val stack = mutableStateListOf<Page>(Page.Home)
     val page: Page get() = stack.last()
     fun go(p: Page) { stack += p }
     fun root(p: Page) { stack.clear(); stack += p }
     fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val canGoBack get() = stack.size > 1
 }
 
 @Composable
-private fun MainScreen() {
-    val nav = remember { Nav() }
+private fun Shell() {
+    val nav = remember { Nav().also { n -> debugStart?.let(n::root) } }
     val st by player.state.collectAsState()
-    var lyrics by remember { mutableStateOf(false) }
+    var nowPlaying by remember { mutableStateOf(debugNowPlaying) }
+    var queueOpen by remember { mutableStateOf(false) }
+    var infoOpen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Likes.refresh() }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.weight(1f).fillMaxWidth()) {
-            Sidebar(nav)
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                TopBar(nav)
-                Box(Modifier.weight(1f).fillMaxWidth()) { Content(nav) }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            TransportBar(nav, st, onNowPlaying = { nowPlaying = true }, onLyrics = { if (st.current != null) nowPlaying = true }, onQueue = { queueOpen = !queueOpen }, onInfo = { infoOpen = true })
+            NavBar(nav)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Content(nav)
+                if (queueOpen) QueuePanel(st, Modifier.align(Alignment.CenterEnd)) { queueOpen = false }
             }
-            if (lyrics && st.current != null) LyricsPane(st)
         }
-        PlayerBar(st, lyrics) { lyrics = !lyrics }
-    }
-}
-
-@Composable
-private fun Sidebar(nav: Nav) {
-    Column(Modifier.width(210.dp).fillMaxHeight().background(Panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(Modifier.padding(8.dp, 8.dp, 8.dp, 18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(Icons.Rounded.LibraryMusic, null, tint = Accent)
-            Text("Mixtape", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        AnimatedVisibility(nowPlaying && st.current != null, enter = slideInVertically(tween(280)) { it / 3 } + fadeIn(tween(280)), exit = slideOutVertically(tween(220)) { it / 3 } + fadeOut(tween(220))) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Backdrop {
+                    NowPlaying(st, onClose = { nowPlaying = false }, onOpen = { page -> nowPlaying = false; nav.go(page) })
+                }
+            }
         }
-        NavItem("Home", Icons.Rounded.Home, nav.page is Page.Home) { nav.root(Page.Home) }
-        NavItem("Songs", Icons.Rounded.MusicNote, nav.page is Page.Songs) { nav.root(Page.Songs) }
-        NavItem("Liked", Icons.Rounded.Favorite, nav.page is Page.Liked) { nav.root(Page.Liked) }
-        NavItem("Albums", Icons.Rounded.Album, nav.page is Page.Albums) { nav.root(Page.Albums) }
-        NavItem("Artists", Icons.Rounded.Person, nav.page is Page.Artists) { nav.root(Page.Artists) }
-        NavItem("Playlists", Icons.AutoMirrored.Rounded.QueueMusic, nav.page is Page.Playlists) { nav.root(Page.Playlists) }
-        Spacer(Modifier.weight(1f))
-        val server by MusicAssistant.server.collectAsState()
-        Text(server?.name ?: server?.url.orEmpty(), color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp, 0.dp))
-        Text("Version ${com.opentune.core.BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(8.dp, 0.dp))
-        TextButton({ player.stop(); MusicAssistant.disconnect() }) { Text("Disconnect", color = Muted) }
+        if (infoOpen) st.current?.let { TrackInfo(it) { infoOpen = false } }
+    }
+}
+
+// ---- The top bar: transport, the song, volume --------------------------------------------------
+
+@Composable
+private fun TransportBar(nav: Nav, st: Player.State, onNowPlaying: () -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onInfo: () -> Unit) {
+    val song = st.current
+    val on = MaterialTheme.colorScheme.onSurface
+    Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            IconButton(nav::back, enabled = nav.canGoBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = if (nav.canGoBack) dim else dim.copy(alpha = 0.35f)) }
+            IconButton({ player.toggleShuffle() }) { Icon(Icons.Rounded.Shuffle, "Shuffle", tint = if (st.shuffle) MaterialTheme.colorScheme.primary else dim) }
+            IconButton({ player.previous() }, enabled = song != null) { Icon(Icons.Rounded.SkipPrevious, "Previous", tint = on) }
+            Box(Modifier.size(42.dp).clip(CircleShape).background(on).clickable(enabled = song != null) { player.toggle() }, contentAlignment = Alignment.Center) {
+                if (st.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.background)
+                else Icon(if (st.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (st.playing) "Pause" else "Play", tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(26.dp))
+            }
+            IconButton({ player.next() }, enabled = song != null && (st.index + 1 < st.queue.size || st.repeat == Repeat.ALL)) { Icon(Icons.Rounded.SkipNext, "Next", tint = on) }
+            IconButton({ player.cycleRepeat() }) {
+                Icon(if (st.repeat == Repeat.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", tint = if (st.repeat != Repeat.OFF) MaterialTheme.colorScheme.primary else dim)
+            }
+        }
+        // The song card: cover, title, artist and the time, with the progress along its bottom edge.
+        Box(Modifier.width(520.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(on.copy(alpha = 0.09f)).clickable(enabled = song != null, onClick = onNowPlaying)) {
+            if (song != null) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Cover(song.thumbnailUrl, 96, Modifier.size(34.dp), RoundedCornerShape(5.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = on)
+                        Text(st.error ?: song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = if (st.error != null) MaterialTheme.colorScheme.error else dim)
+                    }
+                    Text("${clock(st.positionMs)} / ${clock(st.durationMs)}", fontSize = 12.sp, color = dim)
+                }
+                val fraction = if (st.durationMs > 0) (st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(on.copy(alpha = 0.15f)))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(fraction).height(2.dp).background(on.copy(alpha = 0.8f)))
+            } else Text("Pick something to play", color = dim, modifier = Modifier.align(Alignment.Center), fontSize = 13.sp)
+        }
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            Icon(Icons.Rounded.VolumeUp, null, tint = dim, modifier = Modifier.size(20.dp))
+            ThinSlider(st.volume, { player.setVolume(it) }, modifier = Modifier.width(150.dp).padding(horizontal = 8.dp))
+            IconButton(onLyrics, enabled = song != null) { Icon(Icons.Rounded.Lyrics, "Lyrics", tint = dim) }
+            IconButton(onQueue) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Queue", tint = dim) }
+            IconButton(onInfo, enabled = song != null) { Icon(Icons.Rounded.Info, "About this song", tint = dim) }
+        }
     }
 }
 
 @Composable
-private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (selected) Raised else Color.Transparent).clickable(onClick = onClick).padding(10.dp, 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, null, tint = if (selected) Accent else Muted, modifier = Modifier.size(20.dp))
-        Text(label, color = if (selected) Color.White else Muted)
-    }
+internal fun sliderColors() = SliderDefaults.colors(
+    thumbColor = MaterialTheme.colorScheme.onSurface, activeTrackColor = MaterialTheme.colorScheme.onSurface,
+    inactiveTrackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f),
+)
+
+internal fun clock(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(s / 60, s % 60)
 }
 
+// ---- The page tabs -----------------------------------------------------------------------------
+
 @Composable
-private fun TopBar(nav: Nav) {
+private fun NavBar(nav: Nav) {
     var query by remember { mutableStateOf("") }
-    Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (nav.stack.size > 1) IconButton(onClick = nav::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-        OutlinedTextField(
-            query, { query = it }, placeholder = { Text("Search your library") }, singleLine = true,
-            leadingIcon = { Icon(Icons.Rounded.Search, null) }, shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.width(420.dp),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) nav.go(Page.Search(query.trim())) }),
-        )
+    val tabs = listOf<Pair<String, Page>>("Home" to Page.Home, "Songs" to Page.Songs, "Liked" to Page.Liked, "Albums" to Page.Albums, "Artists" to Page.Artists, "Playlists" to Page.Playlists, "Settings" to Page.Settings)
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f)).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tabs.forEach { (label, page) -> Pill(label, nav.page == page) { nav.root(page) } }
+        }
+        Row(
+            Modifier.width(250.dp).height(38.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Rounded.Search, null, tint = dim, modifier = Modifier.size(18.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) Text("Search", color = dim, fontSize = 14.sp)
+                androidx.compose.foundation.text.BasicTextField(
+                    query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = ink),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(ink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) nav.go(Page.Search(query.trim())) }),
+                )
+            }
+        }
     }
+}
+
+/** A tab or choice: the chosen one is a solid light pill, the others sit quietly. */
+@Composable
+internal fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val on = MaterialTheme.colorScheme.onSurface
+    Box(
+        Modifier.height(34.dp).clip(CircleShape).background(if (selected) on else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, fontSize = 14.sp, color = if (selected) MaterialTheme.colorScheme.background else dim, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
 }
 
 @Composable
@@ -260,15 +339,16 @@ private fun Content(nav: Nav) {
         Page.Albums -> BrowseGrid(nav, "Albums") { MusicAssistant.albums(limit = 500) }
         Page.Artists -> BrowseGrid(nav, "Artists") { MusicAssistant.artists(limit = 500) }
         Page.Playlists -> BrowseGrid(nav, "Playlists") { MusicAssistant.playlists(limit = 500) }
+        Page.Settings -> SettingsPage()
         is Page.Search -> SearchView(nav, p.query)
         is Page.Detail -> DetailView(nav, p)
     }
 }
 
-// ---- Loading --------------------------------------------------------------------------------
+// ---- Loading -----------------------------------------------------------------------------------
 
 @Composable
-private fun <T> Loaded(key: Any?, block: suspend () -> T, content: @Composable (T) -> Unit) {
+internal fun <T> Loaded(key: Any?, block: suspend () -> T, content: @Composable (T) -> Unit) {
     var attempt by remember { mutableStateOf(0) }
     val result: State<Result<T>?> = produceState<Result<T>?>(null, key, attempt) {
         value = null
@@ -276,25 +356,28 @@ private fun <T> Loaded(key: Any?, block: suspend () -> T, content: @Composable (
     }
     val r = result.value
     when {
-        r == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+        r == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = ink) }
         r.isFailure -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(friendly(r.exceptionOrNull()!!), color = Muted)
+            Text(friendly(r.exceptionOrNull()!!), color = dim)
             Spacer(Modifier.height(12.dp))
-            Button({ attempt++ }) { Text("Try again") }
+            Button({ attempt++ }, shape = CircleShape) { Text("Try again") }
         }
         else -> content(r.getOrThrow())
     }
 }
 
 @Composable
-private fun Cover(url: String?, size: Int, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
+internal fun Cover(url: String?, size: Int, modifier: Modifier = Modifier, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(8.dp)) {
     val resolved = remember(url, size) { MusicAssistant.resolveCover(url, size) }
-    Box(modifier.clip(shape).background(Raised)) {
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
         if (resolved != null) AsyncImage(resolved, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
 }
 
-// ---- Views ----------------------------------------------------------------------------------
+@Composable
+private fun PageTitle(text: String) = Text(text, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+
+// ---- Views -------------------------------------------------------------------------------------
 
 @Composable
 private fun SongsView(favorite: Boolean) {
@@ -305,39 +388,41 @@ private fun SongsView(favorite: Boolean) {
 }
 
 @Composable
-private fun Empty(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = Muted) }
+private fun Empty(text: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text, color = dim) }
 
 @Composable
 private fun SongList(songs: List<Song>, header: String? = null, headerContent: (@Composable () -> Unit)? = null) {
     val st by player.state.collectAsState()
     val likes by Likes.ids.collectAsState()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 16.dp)) {
-        if (header != null) item { Text(header, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp)) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp, 8.dp, 24.dp, 24.dp)) {
+        if (header != null) item { PageTitle(header) }
         headerContent?.let { item { it() } }
         item {
             Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ player.playQueue(songs, 0) }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play") }
-                androidx.compose.material3.OutlinedButton({ player.playQueue(songs.shuffled(), 0) }) { Text("Shuffle") }
+                Button({ player.playQueue(songs, 0) }, shape = CircleShape, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = ink, contentColor = MaterialTheme.colorScheme.background)) {
+                    Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(4.dp)); Text("Play")
+                }
+                androidx.compose.material3.OutlinedButton({ player.playQueue(songs.shuffled(), 0) }, shape = CircleShape) { Text("Shuffle", color = ink) }
             }
         }
         itemsIndexed(songs, key = { i, s -> "$i:${s.videoId}" }) { i, song ->
             val playing = st.current?.videoId == song.videoId
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playing) Raised else Color.Transparent)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (playing) ink.copy(alpha = 0.09f) else Color.Transparent)
                     .clickable { player.playQueue(songs, i) }.padding(8.dp, 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Cover(song.thumbnailUrl, 80, Modifier.size(44.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (playing) Accent else Color.White)
-                    Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, fontSize = 13.sp)
+                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (playing) MaterialTheme.colorScheme.primary else ink)
+                    Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 13.sp)
                 }
-                Text(song.albumName.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, fontSize = 13.sp, modifier = Modifier.width(220.dp))
+                Text(song.albumName.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 13.sp, modifier = Modifier.width(220.dp))
                 IconButton({ Likes.toggle(song) }) {
                     val liked = song.videoId in likes
-                    Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", tint = if (liked) Accent else Muted)
+                    Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", tint = if (liked) MaterialTheme.colorScheme.primary else dim)
                 }
-                Text(song.durationText.orEmpty(), color = Muted, fontSize = 13.sp, modifier = Modifier.width(48.dp))
+                Text(song.durationText.orEmpty(), color = dim, fontSize = 13.sp, modifier = Modifier.width(48.dp))
             }
         }
     }
@@ -347,9 +432,9 @@ private fun SongList(songs: List<Song>, header: String? = null, headerContent: (
 private fun BrowseGrid(nav: Nav, title: String, block: suspend () -> List<BrowseItem>) {
     Loaded(title, block) { items ->
         if (items.isEmpty()) Empty("Nothing here yet.")
-        else Column(Modifier.fillMaxSize()) {
-            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp, 0.dp, 16.dp, 8.dp))
-            LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
+        else Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
+            Box(Modifier.padding(horizontal = 24.dp)) { PageTitle(title) }
+            LazyVerticalGrid(GridCells.Adaptive(170.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp, 0.dp, 24.dp, 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 items(items, key = { it.browseId }) { BrowseCard(it) { nav.go(Page.Detail(it.browseId, it.type, it.title)) } }
             }
@@ -360,9 +445,9 @@ private fun BrowseGrid(nav: Nav, title: String, block: suspend () -> List<Browse
 @Composable
 private fun BrowseCard(item: BrowseItem, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Cover(item.thumbnailUrl, 256, Modifier.fillMaxWidth().height(158.dp), if (item.type == BrowseType.ARTIST) CircleShape else RoundedCornerShape(10.dp))
+        Cover(item.thumbnailUrl, 256, Modifier.fillMaxWidth().height(158.dp), if (item.type == BrowseType.ARTIST) CircleShape else RoundedCornerShape(12.dp))
         Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-        if (item.subtitle.isNotBlank()) Text(item.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, fontSize = 13.sp)
+        if (item.subtitle.isNotBlank()) Text(item.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 13.sp)
     }
 }
 
@@ -408,12 +493,12 @@ private fun SearchView(nav: Nav, query: String) {
 @Composable
 private fun HomeView(nav: Nav) {
     Loaded("home", { Triple(MusicAssistant.recentlyPlayed(20), MusicAssistant.recentlyAdded(20), runCatching { MusicAssistant.home() }.getOrDefault(emptyList())) }) { (recent, added, shelves) ->
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 0.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            item { Text("Home", fontSize = 26.sp, fontWeight = FontWeight.Bold) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(24.dp, 8.dp, 24.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            item { PageTitle("Home") }
             if (recent.isNotEmpty()) item { SongShelf("Recently played", recent) }
             if (added.isNotEmpty()) item { SongShelf("Recently added", added) }
             items(shelves.filter { it.items.isNotEmpty() }, key = { it.title }) { ShelfRow(nav, it) }
-            if (recent.isEmpty() && added.isEmpty() && shelves.isEmpty()) item { Text("Your library is empty. Add music in Music Assistant and it shows up here.", color = Muted) }
+            if (recent.isEmpty() && added.isEmpty() && shelves.isEmpty()) item { Text("Your library is empty. Add music in Music Assistant and it shows up here.", color = dim) }
         }
     }
 }
@@ -424,10 +509,10 @@ private fun SongShelf(title: String, songs: List<Song>) {
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { i, s -> "$i:${s.videoId}" }) { i, song ->
-                Column(Modifier.width(150.dp).clip(RoundedCornerShape(10.dp)).clickable { player.playQueue(songs, i) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Cover(song.thumbnailUrl, 256, Modifier.size(142.dp))
+                Column(Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).clickable { player.playQueue(songs, i) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Cover(song.thumbnailUrl, 256, Modifier.size(142.dp), RoundedCornerShape(12.dp))
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                    Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, fontSize = 12.sp)
+                    Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 12.sp)
                 }
             }
         }
@@ -438,13 +523,12 @@ private fun SongShelf(title: String, songs: List<Song>) {
 private fun ShelfRow(nav: Nav, shelf: HomeShelf) {
     Column {
         Text(shelf.title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
-        val songs = remember(shelf) { shelf.items.filter { it.videoId != null } }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(shelf.items, key = { "${it.videoId}${it.browseId}${it.title}" }) { item ->
-                Column(Modifier.width(150.dp).clip(RoundedCornerShape(10.dp)).clickable { openShelfItem(nav, item, shelf) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Cover(item.thumbnailUrl, 256, Modifier.size(142.dp), if (item.browseId?.contains("/artist/") == true) CircleShape else RoundedCornerShape(10.dp))
+                Column(Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).clickable { openShelfItem(nav, item, shelf) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Cover(item.thumbnailUrl, 256, Modifier.size(142.dp), if (item.browseId?.contains("/artist/") == true) CircleShape else RoundedCornerShape(12.dp))
                     Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                    if (item.subtitle.isNotBlank()) Text(item.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, fontSize = 12.sp)
+                    if (item.subtitle.isNotBlank()) Text(item.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 12.sp)
                 }
             }
         }
@@ -459,11 +543,56 @@ private fun openShelfItem(nav: Nav, item: ShelfItem, shelf: HomeShelf) {
         return
     }
     val id = item.browseId ?: return
-    val type = MusicAssistant.browseType(id)
-    nav.go(Page.Detail(id, type, item.title))
+    nav.go(Page.Detail(id, MusicAssistant.browseType(id), item.title))
 }
 
-// ---- Likes -----------------------------------------------------------------------------------
+// ---- Queue and song info -----------------------------------------------------------------------
+
+@Composable
+private fun QueuePanel(st: Player.State, modifier: Modifier, onClose: () -> Unit) {
+    Column(modifier.width(380.dp).fillMaxHeight().padding(12.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Up next", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            TextButton(onClose) { Text("Close", color = dim) }
+        }
+        if (st.queue.isEmpty()) Text("Nothing queued.", color = dim, modifier = Modifier.padding(16.dp))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
+            itemsIndexed(st.queue, key = { i, s -> "$i:${s.videoId}" }) { i, song ->
+                val here = i == st.index
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (here) ink.copy(alpha = 0.09f) else Color.Transparent).clickable { player.skipTo(i) }.padding(8.dp, 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Cover(song.thumbnailUrl, 80, Modifier.size(38.dp), RoundedCornerShape(6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, color = if (here) MaterialTheme.colorScheme.primary else ink)
+                        Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = dim)
+                    }
+                    Text(song.durationText.orEmpty(), fontSize = 12.sp, color = dim)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TrackInfo(song: Song, onClose: () -> Unit) {
+    val info by produceState<MusicAssistant.AudioInfo?>(null, song.videoId) { value = withContext(Dispatchers.IO) { runCatching { MusicAssistant.audioInfo(song.videoId) }.getOrNull() } }
+    AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { TextButton(onClose) { Text("Close") } },
+        title = { Text("About this song") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Title" to song.title, "Artist" to song.artist, "Album" to song.albumName, "Source" to "Music Assistant",
+                    "Stored as" to info?.let { i -> listOfNotNull(i.codec, i.bits?.let { "$it-bit" }, i.sampleRate?.let { "${it / 1000.0} kHz".replace(".0 ", " ") }, i.kbps?.let { "$it kbps" }).joinToString(" · ") },
+                    "Played as" to "PCM 44.1 kHz · 16-bit stereo (Sendspin)").forEach { (k, v) ->
+                    if (!v.isNullOrBlank()) Row { Text(k, color = dim, modifier = Modifier.width(96.dp)); Text(v) }
+                }
+            }
+        },
+    )
+}
+
+// ---- Likes -------------------------------------------------------------------------------------
 
 internal object Likes {
     val ids = MutableStateFlow<Set<String>>(emptySet())
@@ -480,105 +609,6 @@ internal object Likes {
             runCatching { MusicAssistant.setFavorite(song.videoId, now) }.onFailure {
                 // The server said no (or can't be reached): put the heart back.
                 ids.value = if (now) ids.value - song.videoId else ids.value + song.videoId
-            }
-        }
-    }
-}
-
-// ---- Player bar ------------------------------------------------------------------------------
-
-@Composable
-private fun PlayerBar(st: Player.State, lyrics: Boolean, onLyrics: () -> Unit) {
-    val song = st.current
-    val likes by Likes.ids.collectAsState()
-    Row(Modifier.fillMaxWidth().height(84.dp).background(Panel).padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (song != null) {
-                Cover(song.thumbnailUrl, 160, Modifier.size(60.dp))
-                Column(Modifier.weight(1f, fill = false)) {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                    Text(st.error ?: song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (st.error != null) MaterialTheme.colorScheme.error else Muted, fontSize = 13.sp)
-                }
-                IconButton({ Likes.toggle(song) }) {
-                    val liked = song.videoId in likes
-                    Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Like", tint = if (liked) Accent else Muted)
-                }
-            } else Text("Pick something to play", color = Muted)
-        }
-        Column(Modifier.weight(1.6f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IconButton({ player.previous() }, enabled = song != null) { Icon(Icons.Rounded.SkipPrevious, "Previous") }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Accent).clickable(enabled = song != null) { player.toggle() }, contentAlignment = Alignment.Center) {
-                    if (st.loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
-                    else Icon(if (st.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (st.playing) "Pause" else "Play", tint = Color.White)
-                }
-                IconButton({ player.next() }, enabled = song != null && st.index + 1 < st.queue.size) { Icon(Icons.Rounded.SkipNext, "Next") }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(clock(st.positionMs), color = Muted, fontSize = 12.sp, modifier = Modifier.width(44.dp))
-                var drag by remember { mutableStateOf<Float?>(null) }
-                Slider(
-                    value = drag ?: if (st.durationMs > 0) (st.positionMs.toFloat() / st.durationMs).coerceIn(0f, 1f) else 0f,
-                    onValueChange = { drag = it },
-                    onValueChangeFinished = { drag?.let { player.seekTo((it * st.durationMs).toLong()) }; drag = null },
-                    enabled = song != null && st.durationMs > 0,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(clock(st.durationMs), color = Muted, fontSize = 12.sp, modifier = Modifier.width(44.dp))
-            }
-        }
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-            IconButton(onLyrics) { Icon(Icons.Rounded.Lyrics, "Lyrics", tint = if (lyrics) Accent else Muted) }
-            Icon(Icons.Rounded.VolumeUp, null, tint = Muted, modifier = Modifier.size(20.dp))
-            Slider(st.volume, { player.setVolume(it) }, modifier = Modifier.width(110.dp))
-        }
-    }
-}
-
-private fun clock(ms: Long): String {
-    val s = (ms / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(s / 60, s % 60)
-}
-
-// ---- Lyrics ------------------------------------------------------------------------------------
-
-private data class LyricLine(val atMs: Long, val text: String)
-
-internal fun parseLrc(lrc: String): List<Pair<Long, String>> {
-    val stamp = Regex("""\[(\d+):(\d+)(?:[.:](\d+))?]""")
-    return lrc.lines().flatMap { line ->
-        val times = stamp.findAll(line).toList()
-        val text = line.replace(stamp, "").trim()
-        times.map { m ->
-            val frac = m.groupValues[3]
-            val ms = m.groupValues[1].toLong() * 60_000 + m.groupValues[2].toLong() * 1000 + (if (frac.isEmpty()) 0L else (frac.padEnd(3, '0').take(3)).toLong())
-            ms to text
-        }
-    }.sortedBy { it.first }
-}
-
-@Composable
-private fun LyricsPane(st: Player.State) {
-    val song = st.current ?: return
-    Box(Modifier.width(360.dp).fillMaxHeight().background(Panel)) {
-        Loaded(song.videoId, { MusicAssistant.lyrics(song.videoId) }) { lyrics ->
-            val synced = remember(lyrics) { lyrics?.second?.takeIf { it.isNotBlank() }?.let(::parseLrc)?.map { LyricLine(it.first, it.second) } }
-            when {
-                synced != null && synced.isNotEmpty() -> {
-                    val active = synced.indexOfLast { it.atMs <= st.positionMs }.coerceAtLeast(0)
-                    val state = rememberLazyListState()
-                    LaunchedEffect(active) { state.animateScrollToItem((active - 3).coerceAtLeast(0)) }
-                    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        itemsIndexed(synced) { i, line ->
-                            Text(line.text.ifBlank { "♪" }, fontSize = if (i == active) 22.sp else 18.sp, fontWeight = if (i == active) FontWeight.Bold else FontWeight.Normal,
-                                color = if (i == active) Color.White else Muted, modifier = Modifier.clickable { player.seekTo(line.atMs) })
-                        }
-                    }
-                }
-                !lyrics?.first.isNullOrBlank() -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp)) {
-                    item { Text(lyrics!!.first!!, color = Color.White, lineHeight = 26.sp) }
-                }
-                else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No lyrics for this song.", color = Muted) }
             }
         }
     }

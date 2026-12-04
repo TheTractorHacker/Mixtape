@@ -10,7 +10,7 @@ player, lyrics, Replay, themes and the rest of the interface are kept; the
 YouTube Music back end, the usage counting and the third-party services were
 taken out, and Music Assistant put in their place.
 
-> **Status:** young. Mixtape runs on **Android** and **Windows**. Most of it has been
+> **Status:** version 1.0. Mixtape runs on **Android** and **Windows**. Most of it has been
 > tested against a real Music Assistant server from a computer, but not yet widely
 > on real phones and PCs. Expect rough edges and please report them. The TV, web
 > and iPhone versions from OpenTune have **not** been ported.
@@ -38,9 +38,11 @@ build finishes. Checksums are in `SHA256SUMS-windows.txt`.
 ### Mixtape for Windows
 
 A desktop player with the same idea: connect to your Music Assistant server and
-play from it. It has Home, Songs, Liked, Albums, Artists, Playlists and search,
-a player bar with seek and volume, hearts that sync with Music Assistant, and
-synced lyrics from the server. It plays through the same Sendspin route as the
+play from it. It has Home, Songs, Liked, Albums, Artists, Playlists and search;
+a player bar across the top (shuffle, repeat, seek, volume, queue, song info); a
+full-window player with the cover, synced lyrics and a sleep timer; hearts that
+sync with Music Assistant; and a Settings page for theme, accent colour, font
+and weight. The page takes its colour from the cover that's playing. It plays through the same Sendspin route as the
 phone and contacts nothing but your server. The token is stored encrypted with
 Windows' own data protection.
 
@@ -66,7 +68,10 @@ You can change or remove the server under **Settings → Music Assistant**.
 - Songs are kept on the phone as they play, so restarting or replaying one works
   without the server and offline. **Download** a song, album or playlist to keep
   it for good. Downloads are uncompressed audio, so they take space.
-- Android Auto library, media notification, lock-screen and widget controls.
+- Android Auto library, media notification, lock-screen and widget controls. Mixtape
+  isn't installed from Google Play, so Android Auto only lists it after you turn on
+  **Developer settings → Unknown sources** in the Android Auto app (tap its version
+  number ten times to reveal Developer settings).
 - Equalizer, loudness levelling, a signal-path view that
   shows the real source quality, and the original player layouts.
 

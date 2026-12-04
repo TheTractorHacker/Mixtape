@@ -38,6 +38,10 @@ class SoundCardSink : PcmSink {
  * Plays a queue of Music Assistant songs on this computer. Each track is a Sendspin stream
  * ([MaPlayback]); its PCM goes to the [PcmSink]. Seeking restarts the stream at a position.
  */
+enum class Repeat { OFF, ALL, ONE }
+
+const val AT_END_OF_SONG = -1L
+
 class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
     data class State(
         val queue: List<Song> = emptyList(),
@@ -48,6 +52,10 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
         val loading: Boolean = false,
         val error: String? = null,
         val volume: Float = 1f,
+        val shuffle: Boolean = false,
+        val repeat: Repeat = Repeat.OFF,
+        /** When playback pauses itself: a time in millis, or [AT_END_OF_SONG]. 0 means no timer. */
+        val sleepAt: Long = 0,
     ) {
         val current: Song? get() = queue.getOrNull(index)
     }
@@ -56,6 +64,8 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val lock = Any()
+    /** The queue as it was before shuffling, so switching shuffle off puts it back. */
+    private var baseQueue: List<Song> = emptyList()
     @Volatile private var generation = 0
     @Volatile private var paused = false
     @Volatile private var volume = 1f
@@ -64,8 +74,34 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
 
     fun playQueue(songs: List<Song>, index: Int) {
         if (songs.isEmpty()) return
-        _state.value = _state.value.copy(queue = songs, index = index.coerceIn(songs.indices))
+        val i = index.coerceIn(songs.indices)
+        baseQueue = songs
+        val s = _state.value
+        _state.value = if (s.shuffle) s.copy(queue = listOf(songs[i]) + (songs.filterIndexed { n, _ -> n != i }).shuffled(), index = 0)
+        else s.copy(queue = songs, index = i)
         start(0)
+    }
+
+    fun toggleShuffle() {
+        val s = _state.value
+        val now = s.current
+        if (!s.shuffle) {
+            baseQueue = s.queue
+            _state.value = s.copy(shuffle = true, queue = if (now == null) s.queue else listOf(now) + s.queue.filterIndexed { n, _ -> n != s.index }.shuffled(), index = if (now == null) s.index else 0)
+        } else {
+            val back = baseQueue.ifEmpty { s.queue }
+            _state.value = s.copy(shuffle = false, queue = back, index = if (now == null) s.index else back.indexOfFirst { it.videoId == now.videoId }.coerceAtLeast(0))
+        }
+    }
+
+    fun cycleRepeat() {
+        val s = _state.value
+        _state.value = s.copy(repeat = when (s.repeat) { Repeat.OFF -> Repeat.ALL; Repeat.ALL -> Repeat.ONE; Repeat.ONE -> Repeat.OFF })
+    }
+
+    /** Pauses by itself in [minutes], or at the end of the song when null is passed with [atEndOfSong]. */
+    fun setSleep(minutes: Int?, atEndOfSong: Boolean = false) {
+        _state.value = _state.value.copy(sleepAt = when { atEndOfSong -> AT_END_OF_SONG; minutes != null -> System.currentTimeMillis() + minutes * 60_000L; else -> 0L })
     }
 
     fun toggle() {
@@ -140,6 +176,10 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
                 if (n < 0) break
                 val whole = n and 3.inv()
                 scale(buffer, whole)
+                val sleep = _state.value.sleepAt
+                if (sleep > 0 && System.currentTimeMillis() >= sleep) {
+                    _state.value = _state.value.copy(sleepAt = 0, playing = false); paused = true
+                }
                 if (paused) { out.pause(); while (paused && current(gen)) Thread.sleep(40); if (!current(gen)) return; out.resume() }
                 out.write(buffer, whole)
                 val now = System.currentTimeMillis()
@@ -166,8 +206,13 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
         runCatching { runBlocking { MusicAssistant.markPlayed(song.videoId, (duration / 1000).toInt(), true) } }
         if (!current(gen)) return
         val s = _state.value
-        if (s.index + 1 < s.queue.size) { _state.value = s.copy(index = s.index + 1); start(0) }
-        else { sink?.close(); sink = null; _state.value = s.copy(playing = false, positionMs = 0) }
+        when {
+            s.sleepAt == AT_END_OF_SONG -> { sink?.close(); sink = null; _state.value = s.copy(playing = false, positionMs = 0, sleepAt = 0) }
+            s.repeat == Repeat.ONE -> start(0)
+            s.index + 1 < s.queue.size -> { _state.value = s.copy(index = s.index + 1); start(0) }
+            s.repeat == Repeat.ALL -> { _state.value = s.copy(index = 0); start(0) }
+            else -> { sink?.close(); sink = null; _state.value = s.copy(playing = false, positionMs = 0) }
+        }
     }
 
     /** Volume as a gain on the 16-bit samples. */

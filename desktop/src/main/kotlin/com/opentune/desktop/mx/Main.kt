@@ -18,11 +18,16 @@ internal val appContext by lazy {
     android.content.Context(if (appData != null) File(appData, "Mixtape") else File(System.getProperty("user.home"), ".mixtape"))
 }
 
-internal val player by lazy { Player() }
+/** Tests swap in a player that has no sound card. */
+internal var playerFactory: () -> Player = { Player() }
+internal val player by lazy { playerFactory() }
 
 fun main(args: Array<String>) {
     if ("--self-check" in args) return selfCheck()
     MusicAssistant.init(appContext)
+    UiSettings.load()
+    // Registers this computer as a player now, so the first song doesn't wait for the server to list it.
+    com.opentune.data.ma.MaPlayback.warmUp()
     // The one network rule, as on the phone: only the Music Assistant server is ever contacted.
     Http.allowedHosts = { setOfNotNull(MusicAssistant.host()) }
     SingletonImageLoader.setSafe { context ->
