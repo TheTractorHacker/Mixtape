@@ -23,9 +23,9 @@ import kotlinx.coroutines.async
 import com.opentune.data.innertube.StreamResolver
 import kotlinx.coroutines.Dispatchers
 
-/** Where Search looks: YouTube Music, your own library, or your audio add-ons. */
+/** Where Search looks: your Music Assistant server, or the library kept on this phone. (ADDONS is kept only so old code compiles; it is not offered.) */
 enum class SearchSource(val label: String, val placeholder: String) {
-    YOUTUBE("YouTube", "Songs, albums, artists"),
+    YOUTUBE("Music Assistant", "Songs, albums, artists"),
     LIBRARY("Library", "Songs, artists and albums"),
     ADDONS("Add-ons", "Search your add-ons"),
 }

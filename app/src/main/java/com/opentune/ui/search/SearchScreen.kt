@@ -547,12 +547,13 @@ internal fun SourceBar(selected: SearchSource, onSelect: (SearchSource) -> Unit,
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh).padding(4.dp),
     ) {
-        val segment = maxWidth / SearchSource.entries.size
+        val tabs = SearchSource.entries.filter { it != SearchSource.ADDONS }
+        val segment = maxWidth / tabs.size
         val at by androidx.compose.animation.core.animateDpAsState(segment * selected.ordinal, spring(dampingRatio = 0.85f, stiffness = 500f), label = "sourcePill")
         // Moved in the layout step: read here, it redrew the whole bar every frame of the slide.
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(at.roundToPx(), 0) }.width(segment).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(colors.onSurface))
         Row(Modifier.fillMaxSize()) {
-            SearchSource.entries.forEach { s ->
+            tabs.forEach { s ->
                 val on = s == selected
                 val text by androidx.compose.animation.animateColorAsState(if (on) colors.surface else colors.onSurfaceVariant, label = "sourceText")
                 Box(

@@ -219,6 +219,15 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
     val ytPlaylists = if (signedIn) remember(cachedPlaylists, playlists) { PlaylistLinks.unlinked(cachedPlaylists, playlists) } else emptyList()
     val playCounts = remember(records) { records.groupingBy { it.videoId }.eachCount() }
     val rows = mutableListOf<LibraryPlaylistRow>()
+    // The playlists on the Music Assistant server.
+    val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
+    val maPlaylists by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.ShelfItem>(), maServer) {
+        value = if (maServer == null) emptyList() else runCatching { MusicRepository.libraryPlaylists() }.getOrDefault(emptyList())
+    }
+    for (p in maPlaylists) {
+        val browseId = p.browseId ?: continue
+        rows += LibraryPlaylistRow("ma:$browseId", p.title, p.subtitle.ifBlank { "Music Assistant" }, p.thumbnailUrl, pin = browseId, source = "Music Assistant", onClick = { nav.browse(browseId) })
+    }
     for (p in playlists.filterNot { isYouTubeLikes(it.remoteId) || isYouTubeLikes(it.id) }) {
         val source = when {
             p.spotifyId != null && spotifyConnected -> "Spotify"
@@ -239,7 +248,7 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
         val browseId = p.browseId ?: continue
         rows += LibraryPlaylistRow("yt:$browseId", p.title, p.subtitle, p.thumbnailUrl, pin = browseId, source = "YouTube Music", onClick = { nav.browse(browseId) })
     }
-    val order = listOf("Spotify", "YouTube Music", "On this phone")
+    val order = listOf("Music Assistant", "Spotify", "YouTube Music", "On this phone")
     val pinnedRows = pinned.mapNotNull { key -> rows.firstOrNull { it.pin == key } }
     return pinnedRows + rows.filter { it !in pinnedRows }.sortedBy { order.indexOf(it.source) }
 }
@@ -334,47 +343,14 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 }
                 val server by Subsonic.server.collectAsState()
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Shortcut(Icons.Rounded.Radio, "Radio", "Live stations", nav.radio, Modifier.weight(1f))
                     Shortcut(
                         Icons.Rounded.Dns,
-                        "Music server",
-                        server?.let { it.url.substringAfter("://") } ?: "Subsonic, lossless",
+                        "Other server",
+                        server?.let { it.url.substringAfter("://") } ?: "Add a Subsonic server",
                         nav.server,
                         Modifier.weight(1f),
                     )
-                }
-                val room by com.opentune.data.together.Together.room.collectAsState()
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Shortcut(
-                        Icons.Rounded.Groups,
-                        "Listen together",
-                        room?.let { if (it.hosting) com.opentune.i18n.Tr.f("Your room · {0} in", it.members.size) else com.opentune.i18n.Tr.f("In {0}'s room", it.hostName ?: com.opentune.i18n.Tr.t("a friend")) } ?: com.opentune.i18n.Tr.t("Rooms with friends, in sync"),
-                        nav.together,
-                        Modifier.weight(1f),
-                    )
-                }
-                // Spotify: a row of its own, its playlists on their own page.
-                val spotifyOn by com.opentune.ui.spotify.SpotifyConnection.connected.collectAsState()
-                val spotifyLists by LibraryStore.playlists.collectAsState()
-                val fromSpotify = remember(spotifyLists) { spotifyLists.count { it.spotifyId != null } }
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).pressable(nav.spotify, 0.98f)
-                        .padding(start = 4.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.opentune.R.drawable.ic_spotify), null, Modifier.size(40.dp))
-                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                        Text("Spotify", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            when {
-                                fromSpotify > 0 -> if (fromSpotify == 1) "1 playlist" else com.opentune.i18n.Tr.f("{0} playlists", fromSpotify)
-                                spotifyOn -> "Your playlists"
-                                else -> "Connect or import"
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }
@@ -395,11 +371,6 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
             // The list, as Library had it before the tiles: new and import first, then the
             // pinned ones and each source's own, five of each until "Show more".
             item(key = "playlist-new") { ActionLine(Icons.Rounded.Add, "New playlist", if (signedIn) "Here and on YouTube Music" else "On this phone") { naming = true } }
-            item(key = "playlist-import") {
-                ActionLine(null, "Import a playlist", "From a Spotify or YouTube Music link", onClick = nav.importPlaylist, picture = {
-                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.opentune.R.drawable.ic_spotify), null, Modifier.size(30.dp))
-                })
-            }
             playlistGroups(shownRows, libraryUi.pinnedPlaylists).forEach { (group, inGroup) ->
                 item(key = "group:$group") { GroupLabel(group) }
                 val open = group == PINNED || openGroups[group] == true
@@ -418,15 +389,12 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
             ) {
                 item(key = "new") { NewPlaylistTile(signedIn, { naming = true }, Modifier.width(TILE_WIDTH)) }
-                item(key = "import") {
-                    ActionTile("Import Spotify", "From a playlist link", nav.importPlaylist, Modifier.width(TILE_WIDTH)) {
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.opentune.R.drawable.ic_spotify), null, Modifier.size(64.dp))
-                    }
-                }
                 item(key = "liked") { LikedTile(liked.size, nav.liked, Modifier.width(TILE_WIDTH)) }
                 items(top, key = { it.key }) { row -> PlaylistTile(row, Modifier.width(TILE_WIDTH).animateItem()) }
             }
         }
+        item(key = "ma-albums") { MaShelf("Albums", nav) { com.opentune.data.ma.MusicAssistant.albums(limit = 40) } }
+        item(key = "ma-artists") { MaShelf("Artists", nav) { com.opentune.data.ma.MusicAssistant.artists(limit = 40) } }
         item(key = "smart-playlists") { SmartPlaylistsRow(nav.smart, nav.newSmart, TILE_WIDTH) }
     } }
 
@@ -436,6 +404,21 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     } else {
         page()
     }
+}
+
+/** A shelf of the server's albums or artists, each opening as its own page. Nothing is shown with no server or no items. */
+@Composable
+private fun MaShelf(title: String, nav: LibraryNav, load: suspend () -> List<com.opentune.data.model.BrowseItem>) {
+    val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
+    val items by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.BrowseItem>(), server) {
+        value = if (server == null) emptyList() else runCatching { load() }.getOrDefault(emptyList())
+    }
+    if (items.isEmpty()) return
+    com.opentune.ui.home.HomeShelfView(
+        com.opentune.data.model.HomeShelf(title, items.map { com.opentune.data.model.ShelfItem(it.title, it.subtitle, it.thumbnailUrl, null, it.browseId, it.explicit) }),
+        onItemClick = { item -> item.browseId?.let(nav.browse) },
+        songRows = false,
+    )
 }
 
 /** The orders "Show all" can put playlists in. Pinned ones stay first in each. */
@@ -780,7 +763,7 @@ private fun playlistGroups(rows: List<LibraryPlaylistRow>, pinned: List<String>)
     val rest = rows.filter { it !in pins }
     return buildList {
         if (pins.isNotEmpty()) add(PINNED to pins)
-        listOf("Spotify", "YouTube Music", "On this phone").forEach { source ->
+        listOf("Music Assistant", "Spotify", "YouTube Music", "On this phone").forEach { source ->
             rest.filter { it.source == source }.takeIf { it.isNotEmpty() }?.let { add(source to it) }
         }
     }

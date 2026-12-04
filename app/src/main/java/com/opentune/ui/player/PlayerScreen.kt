@@ -1282,15 +1282,6 @@ fun PlayerLayout(
                                                 { showOutput = true },
                                                 enabled = enabled,
                                             )
-                                            if (state.ui.commentsButton) {
-                                                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.16f)))
-                                                PillButton(Icons.Rounded.ChatBubbleOutline, "Comments", showComments, { showComments = true }, enabled = enabled)
-                                            }
-                                            if (apple) {
-                                                val room by Together.room.collectAsState()
-                                                Box(Modifier.width(1.dp).fillMaxHeight().background(Color.White.copy(alpha = 0.16f)))
-                                                PillButton(Icons.Rounded.Person, "Listen together", room != null, actions.openTogether, enabled = enabled)
-                                            }
                                         }
                                     },
                                     secondContent = { enabled ->
@@ -1446,18 +1437,10 @@ fun PlayerLayout(
                 current,
                 onDismiss = { showMenu = false },
                 asPage = true,
-                top = { close ->
-                    MenuRow(Icons.Rounded.HighQuality, "Upgrade quality") { close(); PlaybackRequests.upgradeQuality() }
-                    // Always here: the Comments button setting only takes it out of the button pill.
-                    MenuRow(Icons.Rounded.ChatBubbleOutline, "Comments") { close(); showComments = true }
-                },
                 tools = { close ->
-                    MenuRow(Icons.Rounded.Info, "Track details") { close(); showDetails = true }
                     MenuRow(Icons.Rounded.Route, "Signal path") { close(); showSignal = true }
-                    MenuRow(Icons.Rounded.Groups, "Listen together") { close(); actions.openTogether() }
                     MenuRow(Icons.Rounded.Bedtime, sleepLabel ?: "Sleep timer") { close(); showSleep = true }
                     MenuRow(Icons.Rounded.Tune, "Lyrics offset") { close(); showOffset = true }
-                    MenuRow(Icons.Rounded.Lyrics, "Lyrics source") { close(); showLyricsSource = true }
                     MenuRow(if (state.ui.lyricsPreview) Icons.Rounded.SubtitlesOff else Icons.Rounded.Subtitles, if (state.ui.lyricsPreview) "Hide lyrics preview" else "Show lyrics preview") {
                         close()
                         AppSettings.updateUi { it.copy(lyricsPreview = !it.lyricsPreview) }

@@ -31,15 +31,14 @@ internal class SettingsCategory(
 internal val FOLDED_GROUPS = mapOf("Seek bar" to 2)
 
 /** Subsections drawn as a card with no heading over it: the page's title already says what it is. */
-internal val UNLABELLED_GROUPS = setOf("YouTube Music")
+internal val UNLABELLED_GROUPS = setOf("Music Assistant")
 
 /** Settings shown as a row on the main Settings page instead of on their category's page; search still finds them. */
-internal val MAIN_PAGE_ONLY = setOf("Audio sources")
+internal val MAIN_PAGE_ONLY = emptySet<String>()
 
 /** A short line under a subsection's card, saying what it's for. */
 internal val GROUP_NOTES = mapOf(
-    "YouTube Music" to "A Google account can have Personal and Brand profiles. Each has its own library, likes and history.",
-    "Connected services" to "Each one is optional. Spotify brings over your playlists; songs still play through Mixtape's own sources.",
+    "Music Assistant" to "All your music comes from your Music Assistant server. A Subsonic server can be added as a second source.",
 )
 
 /**
@@ -51,20 +50,14 @@ internal val GROUP_NOTES = mapOf(
  */
 internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
-        "account", "Account & integrations", "YouTube Music, Spotify, scrobbling, Discord and your other devices", Icons.Rounded.Person,
+        "account", "Music Assistant", "Your server and other music sources", Icons.Rounded.Person,
         listOf(
-            "YouTube Music" to listOf("YouTube Music account", "Listen as", "Other accounts", "Add another account", "Sign out"),
-            "Connected services" to listOf("Music Assistant", "Spotify account", "Show on Discord", "Last.fm scrobbling", "ListenBrainz", "Music server"),
-            "Spotify" to listOf("Spotify"),
-            "Other devices" to listOf("Link a device"),
+            "Music Assistant" to listOf("Music Assistant", "Music server"),
         ),
     ),
     SettingsCategory(
-        "audio", "Sound and quality", "Streaming quality, lossless, loudness, effects and bit-perfect output", Icons.Rounded.GraphicEq,
+        "audio", "Sound and quality", "Loudness, effects and bit-perfect output", Icons.Rounded.GraphicEq,
         listOf(
-            "Streaming quality" to listOf("On Wi-Fi", "On mobile data", "Upgrade quality while playing"),
-            "Lossless" to listOf("Lossless streaming", "Audio sources", "Unmetered networks only"),
-            "Download quality" to listOf("Download quality", "Download on Wi-Fi only"),
             "Loudness" to listOf("Loudness normalization", "Volume level", "Normalize on the phone speaker"),
             "Effects" to listOf("Equalizer", "Clarity", "Spatial audio", "System audio effects"),
             "Output and bit-perfect" to listOf("Bit-perfect output", "Output precision", "Prefer USB DAC"),
@@ -74,17 +67,15 @@ internal val SETTINGS_CATEGORIES = listOf(
         "playback", "Playback", "Automix and crossfade, autoplay, headphones and music videos", Icons.Rounded.PlayCircle,
         listOf(
             "Between songs" to listOf("Automix", "Automix performance", "Crossfade", "Skip silence", "Preload upcoming songs"),
-            "Autoplay and suggestions" to listOf("Autoplay", "Recommendations", "Songs, not music videos", "Smart shuffle", "Don't repeat songs in current session"),
+            "Autoplay and suggestions" to listOf("Autoplay", "Smart shuffle", "Don't repeat songs in current session"),
             "Headphones and the app" to listOf("Resume when headphones connect", "Pause at zero volume", "Background playback", "Stop music on close from recents"),
-            "Music videos" to listOf("SponsorBlock", "SponsorBlock categories"),
         ),
     ),
     SettingsCategory(
-        "lyrics", "Lyrics", "Sync, animation, size and sources", Icons.Rounded.Lyrics,
+        "lyrics", "Lyrics", "Sync, animation and size. Lyrics come from Music Assistant", Icons.Rounded.Lyrics,
         listOf(
             "Display" to listOf("Synced lyrics", "Lyrics text size", "Lyrics alignment", "Lyrics take the screen"),
             "Effects" to listOf("Lyrics animation", "Glow on the sung line", "Blur unfocused lyrics"),
-            "Sources" to listOf("Lyrics sources"),
         ),
     ),
     SettingsCategory(
@@ -100,10 +91,10 @@ internal val SETTINGS_CATEGORIES = listOf(
         "player", "Player", "Layout, background, cover art, Canvas, seek bar and what it shows", Icons.Rounded.Album,
         listOf(
             "Layout" to listOf("Player layout", "Player background", "Player buttons", "Player beside the page"),
-            "Cover art" to listOf("Full-screen cover art", "Match background to cover", "Cover corners", "Moving cover art", "Glow under the cover", "Song change", "Album covers", "Double-tap to skip 10 seconds"),
-            "Animated covers and Canvas" to listOf("Animated covers", "Animated covers on Wi-Fi only", "Moving covers on Home"),
+            "Cover art" to listOf("Full-screen cover art", "Match background to cover", "Cover corners", "Moving cover art", "Glow under the cover", "Song change", "Double-tap to skip 10 seconds"),
+            "Moving covers" to listOf("Moving covers on Home"),
             "Seek bar" to listOf("Wavy seek bar", "Lyric preview while seeking", "Seek bar thickness", "Seek bar handle", "Seek bar colour", "Seek bar time", "Song part marks"),
-            "On the player" to listOf("Lyrics preview", "Audio quality label", "Audio details page", "Comments button", "Skip to chorus", "Hide volume bar", "Hide song status", "Hide output device", "Show stats for nerds"),
+            "On the player" to listOf("Lyrics preview", "Audio quality label", "Audio details page", "Skip to chorus", "Hide volume bar", "Hide song status", "Hide output device", "Show stats for nerds"),
         ),
     ),
     SettingsCategory(
@@ -119,9 +110,7 @@ internal val SETTINGS_CATEGORIES = listOf(
         "library", "Home and Library", "Tabs, playlists and their covers, artist pages and what's hidden", Icons.Rounded.LibraryMusic,
         listOf(
             "Home and tabs" to listOf("Separate Explore tab", "Speed dial", "Streaks on Home", "Wide-screen layout"),
-            "Playlists and songs" to listOf("Playlists in Library", "Full-screen playlist covers", "Import a playlist", "Swipe songs to queue them"),
-            "Artist pages" to listOf("Artist signatures"),
-            "New releases" to listOf("New-release alerts", "Followed artists"),
+            "Playlists and songs" to listOf("Playlists in Library", "Full-screen playlist covers", "Swipe songs to queue them"),
             "What's hidden" to listOf("Hide explicit content", "Hidden songs and artists"),
         ),
     ),
@@ -138,16 +127,13 @@ internal val SETTINGS_CATEGORIES = listOf(
         "history", "Listening history", "Replay, Wrapped, syncing and clearing what you've played", Icons.Rounded.History,
         listOf(
             "Your year" to listOf("Replay", "Wrapped"),
-            "Syncing" to listOf("Sync listening history", "Pause account sync", "Listens from YouTube Music"),
             "Clear" to listOf("Clear listening history"),
         ),
     ),
     SettingsCategory(
-        "about", "About", "Updates, source code and diagnostics", Icons.Rounded.Info,
+        "about", "About", "Source code and diagnostics", Icons.Rounded.Info,
         listOf(
-            "Updates" to listOf("What's new"),
-            "Community" to listOf("Mixtape community", "Support Mixtape", "Star on GitHub", "Source code"),
-            "Developers" to listOf("justshivv", "aerluc"),
+            "Source" to listOf("Source code"),
             "Help" to listOf("Show the welcome again", "Export diagnostics"),
         ),
     ),

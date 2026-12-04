@@ -819,89 +819,11 @@ private fun settingsSections(
     }
 
     return listOf(
-        Section(
-            "Account",
-            listOfNotNull(
-                Entry("YouTube Music account", "sign in login google profile switch add youtube") {
-                    val active = accounts.firstOrNull { it.active }
-                    if (signedIn && active != null) YouTubeMusicHero(active.name, active.email, active.thumbnailUrl, onSignIn)
-                    else YouTubeMusicHero(null, null, null, onSignIn)
-                },
-                if (signedIn) {
-                    Entry("Listen as", "listen as brand channel profile personal switch identity library") {
-                        val listeningAs by AccountStore.listeningAs.collectAsState()
-                        val own = accounts.firstOrNull { it.active }?.name.orEmpty()
-                        NavRow("Listen as", { listenAsOpen = true }, summary = listeningAs ?: own.ifBlank { "Your own profile" }, icon = Icons.Rounded.AccountCircle)
-                    }
-                } else null,
-                if (signedIn && accounts.size > 1) {
-                    Entry("Other accounts", "switch google account multiple other remove") {
-                        Column {
-                            accounts.filterNot { it.active }.forEachIndexed { i, acc ->
-                                if (i > 0) RowDivider()
-                                SettingRow(
-                                    acc.name.ifBlank { "Signed in" },
-                                    summary = acc.email.ifBlank { "Tap to switch" },
-                                    onClick = { AccountStore.switchTo(acc.id) },
-                                    leading = { Artwork(acc.thumbnailUrl, Modifier.size(32.dp), CircleShape) },
-                                    trailing = {
-                                        androidx.compose.material3.IconButton(onClick = { AccountStore.remove(acc.id) }) {
-                                            Icon(Icons.Rounded.Close, com.opentune.i18n.Tr.f("Remove {0}", acc.name.ifBlank { acc.email }))
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                } else null,
-                if (signedIn) {
-                    Entry("Add another account", "add switch google account multiple") {
-                        NavRow("Add another account", onSignIn, summary = "Switch between YouTube Music accounts", icon = Icons.Rounded.PersonAdd)
-                    }
-                } else null,
-                Entry("Spotify account", "spotify connect sign in login account playlists library sync disconnect canvas video loop likes mixes") {
-                    ServiceRow(
-                        ServiceKind.Spotify, "Spotify",
-                        connectedAs = if (spotifyConnected) "Connected" else null,
-                        detail = when {
-                            !spotifyConnected -> spotifyProblem?.let { com.opentune.i18n.Tr.f("{0}. Sign in again", it) } ?: com.opentune.i18n.Tr.t("Your playlists in Library, each song's Canvas, and mixes made for you")
-                            spotifySync.running && spotifySync.error != null -> "Connection interrupted. Retrying…"
-                            spotifySync.running && spotifySync.current != null -> com.opentune.i18n.Tr.f("Bringing over {0} ({1} of {2})", spotifySync.current, spotifySync.index, spotifySync.count)
-                            spotifySync.running -> "Reading your Spotify library…"
-                            spotifySync.error != null -> com.opentune.i18n.Tr.f("{0}. Tap Sync now to try again", spotifySync.error)
-                            else -> "Playlists in Library. Playback uses YouTube Music"
-                        },
-                        onClick = {
-                            if (spotifyConnected) { if (!spotifySync.running) com.opentune.ui.spotify.SpotifyConnection.checkPlaylists(withMixes = true) }
-                            else context.startActivity(android.content.Intent(context, com.opentune.ui.spotify.SpotifyConnectActivity::class.java))
-                        },
-                        actions = listOf(
-                            ServiceAction(if (spotifySync.running) "Syncing…" else "Sync now") { if (!spotifySync.running) com.opentune.ui.spotify.SpotifyConnection.checkPlaylists(withMixes = true) },
-                            ServiceAction("Disconnect", danger = true) { com.opentune.ui.spotify.SpotifyConnection.disconnect() },
-                        ),
-                        chevron = false,
-                    )
-                },
-                Entry("Link a device", "tv television web browser computer cast speaker chromecast watch wear together qr pairing sign in with your phone platforms") {
-                    NavRow("Link a device", onOpenDevices, summary = "Sign in your TV, the web player, speakers and more", leading = { ServiceMark(ServiceKind.Devices) })
-                },
-                if (signedIn) {
-                    Entry("Sign out", "logout account") {
-                        CentredAction(if (accounts.size > 1) "Sign out of this account" else "Sign out", danger = true) { confirmSignOut = true }
-                    }
-                } else null,
-            ),
-        ),
+        Section("Account", emptyList()),
         Section(
             "Audio quality",
             listOfNotNull(
                 // The two look alike; the one for the network in use now says so.
-                Entry("On Wi-Fi", "stream quality bitrate") {
-                    NavRow("On Wi-Fi", { qualityDialog = true }, summary = if (!metered) "In use now" else null, icon = Icons.Rounded.Wifi, value = pb.wifiQuality.label)
-                },
-                Entry("On mobile data", "stream quality bitrate cellular") {
-                    NavRow("On mobile data", { qualityDialog = false }, summary = if (metered) "In use now" else null, icon = Icons.Rounded.NetworkCell, value = pb.mobileQuality.label)
-                },
                 Entry("Output precision", "16-bit 32-bit float sample rate") {
                     SettingRow("Output precision", summary = outputSummary(context, pb.floatOutput), icon = Icons.Rounded.GraphicEq, beta = true, below = {
                         PillSegmented(listOf(false, true), pb.floatOutput, { if (it) "32-bit float" else "16-bit PCM" }, { v -> AppSettings.updatePlayback { it.copy(floatOutput = v) } })
@@ -913,16 +835,7 @@ private fun settingsSections(
                         )
                     })
                 },
-                Entry("Lossless streaming", "flac lossless addons") {
-                    ToggleRow("Lossless at other quality levels", pb.losslessStreaming, { v -> AppSettings.updatePlayback { it.copy(losslessStreaming = v) } }, summary = "Also check your audio add-ons after playback starts at other quality levels. Lossless checks them automatically in your chosen order.", icon = Icons.Rounded.HighQuality)
-                },
-                Entry("Unmetered networks only", "flac saavn mobile wifi data") {
-                    ToggleRow("Unmetered networks only", pb.losslessUnmeteredOnly, { v -> AppSettings.updatePlayback { it.copy(losslessUnmeteredOnly = v) } }, summary = "When on, mobile data uses YouTube even with Lossless selected. Turn off to try FLAC and JioSaavn on mobile data", icon = Icons.Rounded.Wifi)
-                },
                 // On the main Settings page; here only so searching finds it.
-                Entry("Audio sources", "audio add-ons addons source URL manifest order priority lossless flac high res") {
-                    NavRow("Audio sources", { audioAddons = true }, summary = audioSourcesSummary(), icon = Icons.Rounded.Extension)
-                },
                 Entry("Bit-perfect output", "dac exclusive mode usb audio player pro hiby passthrough hi-fi audiophile mixer bypass sample rate switching direct driver aaudio built-in") {
                     val usb by BitPerfectUsb.status.collectAsState()
                     val direct by com.opentune.playback.nativeout.UsbDirect.status.collectAsState()
@@ -986,9 +899,6 @@ private fun settingsSections(
                 Entry("Preload upcoming songs", "latency fast skip instant buffer") {
                     ToggleRow("Preload upcoming songs", pb.preloadUpcoming, { v -> AppSettings.updatePlayback { it.copy(preloadUpcoming = v) } }, summary = "Next and previous songs start almost instantly. Uses a little extra data.", icon = Icons.Rounded.Speed)
                 },
-                Entry("Upgrade quality while playing", "better stream premium 256 opus swap") {
-                    ToggleRow("Upgrade quality while playing", pb.qualityUpgrade, { v -> AppSettings.updatePlayback { it.copy(qualityUpgrade = v) } }, summary = "If a clearly better stream turns up a few seconds in, switch to it without stopping", icon = Icons.Rounded.HighQuality, beta = true)
-                },
                 Entry("Automix", "auto mix dj blend beat transition seamless") {
                     ToggleRow(
                         "Automix",
@@ -1038,39 +948,8 @@ private fun settingsSections(
                 Entry("Autoplay", "radio continue") {
                     ToggleRow("Autoplay", pb.autoplay, AppSettings::setAutoplay, summary = "Keep playing similar songs when the queue ends", icon = Icons.AutoMirrored.Rounded.PlaylistPlay)
                 },
-                Entry("Recommendations", "recommendation engine spotify jiosaavn saavn youtube music radio suggestions similar songs") {
-                    NavRow(
-                        "Recommendations",
-                        { recommenderDialog = true },
-                        summary = "Whose picks autoplay adds and Home's \"Because you played\" shows. Songs still play from YouTube Music.",
-                        icon = Icons.Rounded.AutoAwesome,
-                        value = pb.recommender.label,
-                    )
-                },
-                Entry("Sync listening history", "youtube account privacy sync spotify history") {
-                    NavRow("Sync listening history", { historyTargetDialog = true },
-                        summary = "YouTube Music needs a signed-in account. Spotify does not accept plays from other services; likes can sync separately. Connected scrobblers keep their own settings.",
-                        icon = Icons.Rounded.History, value = pb.listeningHistoryTarget.label)
-                },
-                Entry("Pause account sync", "private pause youtube spotify history recommendations") {
-                    ToggleRow("Pause account sync", pb.pauseListeningHistory,
-                        { v -> AppSettings.updatePlayback { it.copy(pauseListeningHistory = v) } },
-                        summary = "Pause sending new listens to YouTube Music. Your local history, listening stats and personal recommendations keep updating. Paused listens are never sent later; likes and connected scrobblers keep their own settings.",
-                        icon = Icons.Rounded.History)
-                },
-                Entry("Listens from YouTube Music", "import sync history youtube music other apps outside recents") {
-                    ToggleRow("Listens from YouTube Music", pb.importAccountHistory,
-                        { v -> AppSettings.updatePlayback { it.copy(importAccountHistory = v) }; if (v) com.opentune.data.history.AccountHistory.syncSoon(force = true) },
-                        summary = "What you play in YouTube Music or other apps on your account shows in your history, Recents and Replay here",
-                        icon = Icons.Rounded.History)
-                },
                 Entry("Don't repeat songs in current session", "autoplay duplicates") {
                     ToggleRow("Don't repeat songs in current session", pb.noRepeatInSession, { v -> AppSettings.updatePlayback { it.copy(noRepeatInSession = v) } }, summary = "Autoplay won't add a song already played or queued this session", icon = Icons.Rounded.History)
-                },
-                Entry("Songs, not music videos", "audio only music video version omv atv song video switch") {
-                    ToggleRow("Songs, not music videos", pb.songsOnly, { v -> AppSettings.updatePlayback { it.copy(songsOnly = v) } },
-                        summary = "Radio and mixes play the song where YouTube Music also has its video, so the same song never comes twice in two versions",
-                        icon = Icons.Rounded.MusicNote)
                 },
                 Entry("Smart shuffle", "shuffle similar songs mix recommendations playlist album sparkle") {
                     ToggleRow("Smart shuffle", pb.smartShuffle, { v -> AppSettings.updatePlayback { it.copy(smartShuffle = v) } }, summary = "Mixes a similar song in after every four. Tap the player's shuffle button twice, or long-press Shuffle on a playlist or album", icon = Icons.Rounded.AutoAwesome)
@@ -1093,9 +972,6 @@ private fun settingsSections(
                 },
                 Entry("Pause at zero volume", "mute volume down silent") {
                     ToggleRow("Pause at zero volume", pb.pauseAtZeroVolume, { v -> AppSettings.updatePlayback { it.copy(pauseAtZeroVolume = v) } }, summary = "Pauses when the volume is turned all the way down and plays again when it comes back up", icon = Icons.AutoMirrored.Rounded.VolumeOff)
-                },
-                Entry("SponsorBlock", "sponsorblock skip sponsor intro outro non-music talking music video segments") {
-                    ToggleRow("Skip non-music parts", pb.sponsorBlock, { v -> AppSettings.updatePlayback { it.copy(sponsorBlock = v) } }, summary = "Jumps over talking, skits and sponsor reads in music videos, from SponsorBlock", icon = Icons.Rounded.FastForward)
                 },
                 if (pb.sponsorBlock) Entry("SponsorBlock categories", "sponsorblock skip categories") {
                     NavRow("What to skip", { sponsorBlockDialog = true }, summary = pb.sponsorBlockCategories.mapNotNull { SponsorBlock.CATEGORIES[it]?.label }.joinToString().ifEmpty { "Nothing" }, icon = Icons.Rounded.FastForward)
@@ -1322,25 +1198,6 @@ private fun settingsSections(
                 Entry("Audio quality label", "audio source quality pill badge codec bitrate jiosaavn youtube") {
                     ToggleRow("Show the quality label", ui.sourcePill, { v -> AppSettings.updateUi { it.copy(sourcePill = v) } }, summary = "Shows quality and upgrade progress below the seek bar; tap for the full signal path", icon = Icons.Rounded.HighQuality)
                 },
-                Entry("Album covers", "artwork cover musicbrainz cover art archive video thumbnail") {
-                    ToggleRow("Sharper album covers", ui.albumCovers, { v -> AppSettings.updateUi { it.copy(albumCovers = v) } }, summary = "The player shows the album's cover from Apple Music, Deezer or the Cover Art Archive, sharper than YouTube's and in place of a video frame", icon = Icons.Rounded.Album)
-                },
-                Entry("Artist signatures", "artist signature handwritten autograph name artist page header") {
-                    com.opentune.ui.browse.ArtistSignatureSettings()
-                },
-                Entry("Animated covers", "apple music motion artwork video moving album cover animated") {
-                    ToggleRow("Animated covers", ui.animatedCovers, { v -> AppSettings.updateUi { it.copy(animatedCovers = v) } }, summary = "When Apple Music has a moving cover for the album, it loops silently in the player's cover", icon = Icons.Rounded.Animation)
-                    if (ui.animatedCovers) {
-                        RowDivider()
-                        SettingRow("Animated cover quality", summary = when (ui.motionQuality) {
-                            com.opentune.data.settings.MotionQuality.LOW -> "Up to 768 px, about 1.5 Mbps. Lightest on data"
-                            com.opentune.data.settings.MotionQuality.MEDIUM -> "Up to 1080 px, about 4 Mbps"
-                            com.opentune.data.settings.MotionQuality.HIGH -> "Up to 2160 px square, about 15 Mbps. Sharpest, uses the most data"
-                        }, icon = Icons.Rounded.HighQuality, below = {
-                            PillSegmented(com.opentune.data.settings.MotionQuality.entries, ui.motionQuality, { it.label }, { v -> AppSettings.updateUi { it.copy(motionQuality = v) } })
-                        })
-                    }
-                },
                 // Shown once Spotify is connected; before that the Spotify row above says what it adds.
                 if (spotifyConnected) Entry("Spotify", "spotify canvas video loop background likes mixes home") {
                     ToggleRow("Spotify Canvas", ui.spotifyCanvas, { v -> AppSettings.updateUi { it.copy(spotifyCanvas = v) } }, summary = "When a song has a Canvas on Spotify, it loops silently behind the player", icon = Icons.Rounded.Animation)
@@ -1353,9 +1210,6 @@ private fun settingsSections(
                     RowDivider()
                     ToggleRow("Spotify mixes on Home", ui.spotifyMixes, { v -> AppSettings.updateUi { it.copy(spotifyMixes = v) } }, summary = "Your Daily Mixes, Discover Weekly and Release Radar from Spotify, found on YouTube Music", icon = Icons.Rounded.Album)
                 } else null,
-                Entry("Animated covers on Wi-Fi only", "mobile data metered save data wifi animated covers canvas video") {
-                    ToggleRow("Animated covers on Wi-Fi only", ui.animatedCoversWifiOnly, { v -> AppSettings.updateUi { it.copy(animatedCoversWifiOnly = v) } }, summary = "Animated covers and Canvas don't load on mobile data", icon = Icons.Rounded.Wifi, enabled = ui.animatedCovers || (spotifyConnected && ui.spotifyCanvas))
-                },
                 Entry("Reduce animation", "motion") {
                     ToggleRow("Reduce animation", ui.reduceAnimation, { v -> AppSettings.updateUi { it.copy(reduceAnimation = v) } }, summary = "Freezes decorative motion and simplifies player and lyric transitions", icon = Icons.Rounded.Animation)
                 },
@@ -1490,34 +1344,11 @@ private fun settingsSections(
                 Entry("Lyrics take the screen", "hide controls idle focus fullscreen lyrics auto") {
                     ToggleRow("Lyrics take the screen", ui.lyricsFocus, { v -> AppSettings.updateUi { it.copy(lyricsFocus = v) } }, summary = "On the lyrics view, the controls slide away after a few seconds untouched. Touch or swipe to bring them back.", icon = Icons.Rounded.Lyrics)
                 },
-                Entry("Lyrics sources", "lrclib youtube order provider") {
-                    NavRow(
-                        "Lyrics sources",
-                        { lyricsSourcesDialog = true },
-                        summary = lyricsSettings.ordered.filter { it.enabled }.joinToString(", then ") { it.source.label }.ifEmpty { "None: lyrics are off" },
-                        icon = Icons.Rounded.TextFields,
-                    )
-                },
             ),
         ),
         Section(
             "New releases",
             listOf(
-                Entry("New-release alerts", "new release album single notify follow artists notification") {
-                    ToggleRow(
-                        "New-release alerts",
-                        lib.releaseAlerts,
-                        { v ->
-                            AppSettings.updateLibrary { it.copy(releaseAlerts = v) }
-                            NewReleases.schedule(context)
-                        },
-                        summary = "A notification when an artist you follow puts out an album or single. Checked twice a day.",
-                        icon = Icons.Rounded.NotificationsActive,
-                    )
-                },
-                Entry("Followed artists", "follow artists unfollow") {
-                    NavRow("Followed artists", { followedDialog = true }, summary = if (followedArtists.isEmpty()) "Follow from an artist's page" else com.opentune.i18n.Tr.f("{0} artists", followedArtists.size), icon = Icons.Rounded.Person)
-                },
             ),
         ),
         Section(
@@ -1574,9 +1405,6 @@ private fun settingsSections(
                                 onValueChangeFinished = { AppSettings.updateLibrary { it.copy(smartDownloadMinBattery = minimum.toInt()) } },
                                 valueRange = 15f..80f, steps = 12, enabled = lib.smartDownloads)
                         })
-                },
-                Entry("Download quality", "offline bitrate") {
-                    NavRow("Download quality", { downloadQualityDialog = true }, icon = Icons.Rounded.Download, value = lib.downloadQuality.label)
                 },
                 Entry("Download on Wi-Fi only", "mobile data metered") {
                     ToggleRow("Download on Wi-Fi only", lib.downloadWifiOnly, { v -> AppSettings.updateLibrary { it.copy(downloadWifiOnly = v) }; com.opentune.data.download.Downloads.requeueWaiting(context) }, summary = "Waits for Wi-Fi before saving songs", icon = Icons.Rounded.Wifi)
@@ -1716,71 +1544,21 @@ private fun settingsSections(
         Section(
             "Discord",
             listOfNotNull(
-                Entry("Show on Discord", "discord rich presence status listening activity profile sign out disconnect") {
-                    val who = discord
-                    ServiceRow(
-                        ServiceKind.Discord, "Discord",
-                        connectedAs = who?.let { com.opentune.i18n.Tr.f("Connected as {0}", it.name) },
-                        detail = when {
-                            who == null -> "Show the song you play on your Discord profile"
-                            !discordOn -> "Off: nothing shows on your profile"
-                            discordProblem != null -> discordProblem!!
-                            discordStatus == com.opentune.data.discord.DiscordRpc.Status.Ready -> "Showing what you play on your profile"
-                            else -> "Shows what you play on your profile while music plays"
-                        },
-                        onClick = { if (who == null) onOpenDiscord() else com.opentune.data.discord.DiscordRpc.setEnabled(!discordOn) },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { com.opentune.data.discord.DiscordRpc.signOut() }),
-                        trailing = if (who != null) { { AppSwitch(discordOn, { v -> com.opentune.data.discord.DiscordRpc.setEnabled(v) }) } } else null,
-                    )
-                },
             ),
         ),
         Section(
             "Last.fm (optional)",
             listOfNotNull(
-                Entry("Last.fm scrobbling", "scrobble lastfm audioscrobbler history sign out disconnect") {
-                    val who = lastFm
-                    ServiceRow(
-                        ServiceKind.LastFm, "Last.fm",
-                        connectedAs = who?.let { com.opentune.i18n.Tr.f("Scrobbling as {0}", it.user) },
-                        detail = when {
-                            who == null -> "Scrobble what you play with your own Last.fm API account"
-                            scrobblesWaiting > 0 -> com.opentune.i18n.Tr.f("{0} scrobbles waiting to send", scrobblesWaiting)
-                            else -> "Songs count after half their length or 4 minutes"
-                        },
-                        onClick = { if (who == null) lastFmDialog = true },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { LastFm.signOut() }),
-                        chevron = false,
-                    )
-                },
             ),
         ),
         Section(
             "ListenBrainz (optional)",
             listOfNotNull(
-                Entry("ListenBrainz", "listenbrainz scrobble history recommendations metabrainz sign out disconnect") {
-                    val who = listenBrainz
-                    ServiceRow(
-                        ServiceKind.ListenBrainz, "ListenBrainz",
-                        connectedAs = who?.let { com.opentune.i18n.Tr.f("Sending listens as {0}", it.user) },
-                        detail = when {
-                            who == null -> "Free, open listening history, and recommendations on Home"
-                            listensWaiting > 0 -> com.opentune.i18n.Tr.f("{0} listens waiting to send", listensWaiting)
-                            else -> "Recommendations from your listens show on Home"
-                        },
-                        onClick = { if (who == null) listenBrainzDialog = true },
-                        actions = listOf(ServiceAction("Disconnect", danger = true) { ListenBrainz.signOut() }),
-                        chevron = false,
-                    )
-                },
             ),
         ),
         Section(
             "Import",
             listOf(
-                Entry("Import a playlist", "spotify youtube music import playlist album link csv exportify transfer migrate") {
-                    NavRow("Import a playlist", onOpenSpotify, summary = "From a Spotify or YouTube Music link, or a CSV export", icon = Icons.AutoMirrored.Rounded.QueueMusic)
-                },
             ),
         ),
         Section(
@@ -1801,9 +1579,6 @@ private fun settingsSections(
                     ToggleRow("Lyrics preview", ui.lyricsPreview, { v -> AppSettings.updateUi { it.copy(lyricsPreview = v) } },
                         summary = "Show the current lyric on the player in every theme", icon = Icons.Rounded.Lyrics)
                 },
-                Entry("Comments button", "comments youtube button pill remove hide") {
-                    ToggleRow("Comments button", ui.commentsButton, { v -> AppSettings.updateUi { it.copy(commentsButton = v) } }, summary = "A button in the player's pill for the song's comments from YouTube. Off, they're still in the player's menu", icon = Icons.Rounded.ChatBubbleOutline)
-                },
                 Entry("Hide song status", "playing from") {
                     ToggleRow("Hide song status", ui.hideSongStatus, { v -> AppSettings.updateUi { it.copy(hideSongStatus = v) } }, summary = "Hides the \"Playing from\" line in the player", icon = Icons.Rounded.VisibilityOff)
                 },
@@ -1815,49 +1590,13 @@ private fun settingsSections(
         Section(
             "Advanced",
             listOf(
-                Entry("What's new", "release notes changelog version highlights") {
-                    NavRow("What's new", { showWhatsNew = true }, summary = com.opentune.i18n.Tr.f("Highlights and improvements in {0}", BuildConfig.VERSION_NAME), icon = Icons.Rounded.SystemUpdate)
-                },
                 Entry("Show the welcome again", "welcome onboarding first run start intro pick artists setup") {
-                    NavRow("Show the welcome again", { com.opentune.data.Welcome.showAgain() }, summary = "Pick artists, choose a look and sign in, as on the first start", icon = Icons.Rounded.WavingHand)
-                },
-                Entry("Mixtape community", "github discord community addons developer") { CommunityBanner() },
-                Entry("Support Mixtape", "donate upi pay money tip support developer") {
-                    NavRow("Support Mixtape", { supportDialog = true }, summary = "A small thank-you helps keep Mixtape going", icon = Icons.Rounded.Favorite)
-                },
-                Entry("Star on GitHub", "star github rate like") {
-                    NavRow("Star on GitHub", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, com.opentune.ui.components.Support.REPO.toUri())) }
-                    }, summary = "Helps other people find Mixtape", icon = Icons.Rounded.Star)
+                    NavRow("Show the welcome again", { com.opentune.data.Welcome.showAgain() }, summary = "Opens the Music Assistant connect screen", icon = Icons.Rounded.WavingHand)
                 },
                 Entry("Source code", "github open source license gpl") {
                     NavRow("Source code", {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/justshivv/Opentune".toUri())) }
-                    }, summary = "github.com/justshivv/Opentune · GPL v3", icon = Icons.Rounded.Code)
-                },
-                Entry("justshivv", "github developer creator justshivv") {
-                    SettingRow(
-                        "justshivv",
-                        icon = null,
-                        leading = { Artwork("https://avatars.githubusercontent.com/u/78946189?v=4", Modifier.size(28.dp), CircleShape) },
-                        trailing = {
-                            IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/justshivv".toUri())) } }) {
-                                Icon(githubLogo, "GitHub", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                    )
-                },
-                Entry("aerluc", "github developer aerluc") {
-                    SettingRow(
-                        "aerluc",
-                        icon = null,
-                        leading = { Artwork("https://avatars.githubusercontent.com/u/122277259?v=4", Modifier.size(28.dp), CircleShape) },
-                        trailing = {
-                            IconButton(onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/aerluc".toUri())) } }) {
-                                Icon(githubLogo, "GitHub", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                    )
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, "https://github.com/TheTractorHacker/Mixtape".toUri())) }
+                    }, summary = "github.com/TheTractorHacker/Mixtape · GPL v3 · a fork of OpenTune", icon = Icons.Rounded.Code)
                 },
                 Entry("Export diagnostics", "log share troubleshooting bug report") {
                     NavRow("Export diagnostics", {

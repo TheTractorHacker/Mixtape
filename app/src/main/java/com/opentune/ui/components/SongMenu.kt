@@ -247,23 +247,6 @@ fun SongMenuSheet(
                 MenuRow(Icons.Rounded.NotificationsActive, "Set as ringtone") { ringtone = true }
             }
             if (actions != null) MenuRow(Icons.Rounded.ThumbDownOffAlt, "Not for me (dislike)") { close(); actions.dislike(song) }
-            // Only suggestions are affected: the song still plays when picked, and stays in playlists.
-            if (actions != null && !com.opentune.data.radio.Radio.isRadio(song.videoId)) {
-                if (hidden.hidesSong(song.videoId)) {
-                    MenuRow(Icons.Rounded.Visibility, "Suggest this song again") { LibraryStore.unhideSong(song.videoId); close() }
-                } else {
-                    MenuRow(Icons.Rounded.VisibilityOff, "Not interested") { close(); actions.notInterested(song) }
-                }
-                val artist = HiddenList.mainArtist(song.artist)
-                if (artist.isNotBlank()) {
-                    val entry = hidden.artists.firstOrNull { it.key == HiddenList.normalize(artist) }
-                    if (entry != null) {
-                        MenuRow(Icons.Rounded.PersonAdd, com.opentune.i18n.Tr.f("Suggest {0} again", artist)) { LibraryStore.unhideArtist(entry.key); close() }
-                    } else {
-                        MenuRow(Icons.Rounded.PersonOff, com.opentune.i18n.Tr.f("Don't play {0}", artist)) { close(); actions.dontPlayArtist(song) }
-                    }
-                }
-            }
             end?.invoke(this, close)
             Spacer(Modifier.size(12.dp))
         }

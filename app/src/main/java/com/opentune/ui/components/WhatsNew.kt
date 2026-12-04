@@ -173,6 +173,8 @@ object WhatsNew {
      * fresh install has nothing new to tell, so it only remembers.
      */
     fun due(context: Context, version: String): List<Pair<String, List<Note>>> {
+        // OpenTune's release notes describe features this app doesn't have; Mixtape shows none.
+        if (true) return emptyList()
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen = p.getString("seen", null)
         if (seen == version) return emptyList()

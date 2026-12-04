@@ -116,6 +116,20 @@ object LyricsRepository {
 
     private val RETRY_WAITS_MS = listOf(15_000L, 45_000L)
 
+    /** Asks the music server for a song's (plain, synced) lyrics; set at start-up by whoever knows the server. */
+    @Volatile var server: (suspend (String) -> Pair<String?, String?>?)? = null
+
+    private suspend fun serverLyrics(videoId: String, durationMs: Long): Lyrics? {
+        val key = "$videoId|server|${durationMs / 1000}"
+        cache[key]?.let { return it }
+        val (plain, synced) = runCatching { server?.invoke(videoId) }.getOrNull() ?: return null
+        val lyrics: Lyrics? = synced?.takeIf { it.isNotBlank() }
+            ?.let { LrcParser.parse(it, durationMs) }?.takeIf { it.isNotEmpty() }
+            ?.let { Lyrics.Synced(it, "Music Assistant") }
+            ?: plain?.takeIf { it.isNotBlank() }?.let { Lyrics.Plain(it.trim(), "Music Assistant") }
+        return lyrics?.let { LyricsQuality.tidy(it, durationMs) }?.also { cache[key] = it }
+    }
+
     /** What a search came to; [settled] when asking again can't do better. */
     private class Found(val lyrics: Lyrics?, val settled: Boolean)
 
@@ -124,6 +138,11 @@ object LyricsRepository {
         // under it, the lyrics found were another song's.
         val artist = credited.takeUnless { it.trim().lowercase() in NOT_AN_ARTIST }.orEmpty()
         withContext(Dispatchers.IO) { readOffline(videoId, durationMs) }?.let { return Found(it, true) }
+        // A Music Assistant song's lyrics are Music Assistant's: its own providers (and the file's tags) are asked, nothing else.
+        if (videoId.startsWith("ma:")) {
+            val fromServer = serverLyrics(videoId, durationMs)
+            return Found(fromServer, fromServer != null)
+        }
         val settings = AppSettings.lyrics.value
         val chosen = settings.chosen[videoId]
         // The duration is in the key: lyrics found for one length aren't reused for another.
