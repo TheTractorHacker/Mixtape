@@ -139,6 +139,24 @@ Issues and pull requests are welcome. Please don't add anything that contacts a
 service other than the user's own server without opting in, and never commit a
 token.
 
+## Credits
+
+Mixtape would not exist without **[OpenTune](https://github.com/justshivv/Opentune)**.
+Almost everything you see in the app, from the player and its layouts to lyrics,
+Replay, themes, the equalizer and the library screens, was written there. Mixtape
+takes that work, removes the YouTube Music back end and the third-party services,
+and points it at Music Assistant. Thank you to its author
+**[justshivv](https://github.com/justshivv)** and to everyone who contributed to
+it: Mahdi Zammouri ([aerluc](https://github.com/aerluc)), JelenXP,
+[SamueleFederici02](https://github.com/SamueleFederici02),
+[kaulith](https://github.com/kaulith) and uluumbch. This repository keeps
+OpenTune's commit history so their authorship stays on record, which is why they
+appear in GitHub's contributors list.
+
+Thanks also to the [Music Assistant](https://music-assistant.io) project and its
+Sendspin protocol, and to the libraries, fonts and data listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## License
 
 Mixtape is licensed under the GNU General Public License v3.0, the same as
