@@ -16,9 +16,6 @@ plugins {
  * included, is its own. Of the phone's lossless code it takes only the
  * add-on protocol; JioSaavn, the add-on catalog and FLAC playback are its own.
  */
-// core makes the NewPipe jar used below.
-evaluationDependsOn(":core")
-
 val appBuild = rootProject.file("app/build.gradle.kts").readText()
 val appVersionName = Regex("""versionName = "([^"]+)"""").find(appBuild)!!.groupValues[1]
 val appVersionCode = Regex("""versionCode = (\d+)""").find(appBuild)!!.groupValues[1]
@@ -26,50 +23,13 @@ val appVersionCode = Regex("""versionCode = (\d+)""").find(appBuild)!!.groupValu
 val coreSources = rootProject.file("core/src/main/java")
 val sharedFromCore = listOf(
     "com/opentune/data/model/**",
-    "com/opentune/data/innertube/Innertube.kt",
-    "com/opentune/data/innertube/InnertubeParser.kt",
-    "com/opentune/data/innertube/PlayerClient.kt",
-    "com/opentune/data/podcasts/PodcastParser.kt",
-    "com/opentune/data/podcasts/PodcastModels.kt",
     "com/opentune/data/Http.kt",
     "com/opentune/data/DebugLog.kt",
     "com/opentune/data/AppLog.kt",
-    "com/opentune/data/TrackIds.kt",
-    "com/opentune/data/settings/AppSettings.kt",
-    "com/opentune/data/history/ListeningHistoryTarget.kt",
-    // The phone's listening stats, daily mixes and speed dial, fed from the desktop's own plays.
-    "com/opentune/data/history/History.kt",
-    "com/opentune/data/history/Wrapped.kt",
-    "com/opentune/data/history/DailyMixes.kt",
-    "com/opentune/data/history/SpeedDial.kt",
-    "com/opentune/data/history/ListenedCollections.kt",
-    "com/opentune/data/library/Hidden.kt",
-    "com/opentune/data/SavedFile.kt",
-    // Artist pages: Apple Music's header photo and the artist's signature.
-    "com/opentune/data/covers/AppleArtistArt.kt",
-    "com/opentune/data/covers/ArtistSignatures.kt",
-    // Lyrics from every source the phone asks, without the romanizer (Android's ICU).
-    "com/opentune/data/lyrics/Lyrics.kt",
-    "com/opentune/data/lyrics/LyricsRepository.kt",
-    "com/opentune/data/lyrics/LyricsQuality.kt",
-    "com/opentune/data/lyrics/SongParts.kt",
-    "com/opentune/data/lyrics/BetterLyrics.kt",
-    "com/opentune/data/lyrics/KuGou.kt",
-    "com/opentune/data/lyrics/LyricsPlus.kt",
-    "com/opentune/data/lyrics/LrcRed.kt",
-    "com/opentune/data/lyrics/Paxsenix.kt",
-    "com/opentune/data/metadata/Deezer.kt",
-    "com/opentune/data/metadata/AppleWebToken.kt",
-    "com/opentune/data/lyrics/NetEase.kt",
-    "com/opentune/data/lyrics/SimpMusic.kt",
-    "com/opentune/data/lyrics/YouTubeCaptions.kt",
-    "com/opentune/data/subsonic/Subsonic.kt",
-    // The add-on wire protocol, as the phone reads it.
-    "com/opentune/data/addons/AddonModels.kt",
-    // The owner's signed app configuration from the VPS, which carries the published add-ons.
-    "com/opentune/data/config/RemoteConfig.kt",
-    // NewPipe's patched helper, see that file.
-    "org/schabi/newpipe/extractor/utils/Utils.java",
+    // The Music Assistant client and the player that plays its audio (Sendspin), shared with the phone.
+    "com/opentune/data/ma/MusicAssistant.kt",
+    "com/opentune/data/ma/MaPlayback.kt",
+    "com/opentune/data/ma/Sendspin.kt",
 )
 
 /*
@@ -80,18 +40,7 @@ val sharedFromCore = listOf(
  * labels, which reach into Android, have desktop stand-ins in src/shim.
  */
 val appSources = rootProject.file("app/src/main/java")
-val sharedFromApp = listOf(
-    "com/opentune/ui/BottomChrome.kt",
-    "com/opentune/ui/SideChrome.kt",
-    "com/opentune/ui/PageMotion.kt",
-    "com/opentune/ui/WindowLayout.kt",
-    "com/opentune/ui/player/PlayerButtons.kt",
-    "com/opentune/ui/player/PlayerIcons.kt",
-    "com/opentune/ui/components/FocusRing.kt",
-    "com/opentune/ui/components/Motion.kt",
-    // Text and Icon as the shared files call them, translated through Tr (a desktop stand-in in src/shim).
-    "com/opentune/ui/theme/AppText.kt",
-)
+val sharedFromApp = emptyList<String>()
 
 /** core's BuildConfig, for the shared files that read it, with this build's version. */
 val generateBuildConfig = tasks.register("generateBuildConfig") {
@@ -138,15 +87,14 @@ sourceSets {
             srcDir(coreSources)
             srcDir(appSources)
             srcDir(generateBuildConfig)
-            srcDir("src/shim/kotlin")
-            include("com/opentune/desktop/**", "com/opentune/core/**", "shim/**")
+            include("com/opentune/desktop/mx/**", "com/opentune/core/**")
             include(sharedFromCore.filter { it.endsWith(".kt") || it.endsWith("**") })
             include(sharedFromApp)
         }
         java {
             srcDir(coreSources)
             srcDir("src/shim/java")
-            include("android/**", "org/schabi/newpipe/extractor/utils/JavaScript.java")
+            include("android/**")
             include(sharedFromCore.filter { it.endsWith(".java") })
         }
     }
@@ -162,94 +110,24 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-// JavaFX plays the audio; its native parts differ by system.
-val javafxPlatform = run {
-    val os = System.getProperty("os.name").lowercase()
-    val arm = System.getProperty("os.arch").let { it == "aarch64" || it == "arm64" }
-    when {
-        os.contains("win") -> "win"
-        os.contains("mac") -> if (arm) "mac-aarch64" else "mac"
-        else -> if (arm) "linux-aarch64" else "linux"
-    }
-}
-
-/*
- * NewPipe as core strips it, less its JavaScript runner too: the desktop runs
- * YouTube's player code with its own, on GraalJS (src/shim/java).
- */
-val newPipeForDesktop = tasks.register<Jar>("newPipeForDesktop") {
-    archiveFileName.set("NewPipeExtractor-desktop.jar")
-    destinationDirectory.set(layout.buildDirectory.dir("stripped-libs"))
-    val stripped = rootProject.project(":core").tasks.named("stripNewPipeExtractorUtils")
-    dependsOn(stripped)
-    from(stripped.map { zipTree(it.outputs.files.singleFile) }) {
-        exclude("org/schabi/newpipe/extractor/utils/JavaScript.class")
-    }
-}
-
-// FFmpeg's natives, for the same system as JavaFX's.
-val bytedecoPlatform = when (javafxPlatform) {
-    "win" -> "windows-x86_64"
-    "mac" -> "macosx-x86_64"
-    "mac-aarch64" -> "macosx-arm64"
-    "linux-aarch64" -> "linux-arm64"
-    else -> "linux-x86_64"
-}
-
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.11.0")
 
+    // The client the shared Music Assistant code talks through.
     implementation("io.ktor:ktor-client-core:3.5.2")
     implementation("io.ktor:ktor-client-okhttp:3.5.2")
-    implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
-    implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-
-    // Stream addresses, as on the phone: NewPipe, with core's patched helper.
-    implementation(files(newPipeForDesktop))
-    implementation("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
-    implementation("org.jsoup:jsoup:1.22.2")
-    implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.google.protobuf:protobuf-javalite:4.35.0")
-    // YouTube's player code runs on GraalJS, with Rhino as the fallback (see JavaScript.java).
-    implementation("org.graalvm.polyglot:polyglot:24.1.2")
-    implementation("org.graalvm.polyglot:js-community:24.1.2")
-    implementation("org.mozilla:rhino:1.8.1")
-    implementation("org.mozilla:rhino-engine:1.8.1")
-
-    // Add-on responses (the shared protocol reads them with org.json, as on the phone),
-    // FLAC decoding for lossless sources, and the QR code a phone scans to verify this computer.
-    // The library (liked songs, playlists, every play) in SQLite.
-    implementation("org.xerial:sqlite-jdbc:3.47.1.0")
     implementation("org.json:json:20240303")
-    implementation("org.jflac:jflac-codec:1.5.2")
-    implementation("com.google.zxing:core:3.5.4")
-    // Windows' own frame and materials under the title bar the app draws: user32 and dwmapi, from Kotlin.
-    implementation("net.java.dev.jna:jna:5.17.0")
 
-    // The phone's colour engine (schemes from a seed or the cover) and the blur behind its glass.
-    implementation("com.materialkolor:material-kolor:4.0.0")
-    implementation("dev.chrisbanes.haze:haze:1.7.1")
+    // Windows' own protection for the saved token (DPAPI), and the title bar and materials.
+    implementation("net.java.dev.jna:jna:5.17.0")
+    implementation("net.java.dev.jna:jna-platform:5.17.0")
 
     implementation("io.coil-kt.coil3:coil-compose:3.0.4")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.0.4")
-
-    // FFmpeg (through JavaCV) plays YouTube's Opus stream and any format a source gives,
-    // with this system's natives only. JavaCV's other libraries (OpenCV and the rest) aren't needed.
-    implementation("org.bytedeco:javacv:1.5.12") {
-        listOf("opencv", "openblas", "flycapture", "libdc1394", "libfreenect", "libfreenect2", "librealsense", "librealsense2",
-            "videoinput", "artoolkitplus", "flandmark", "leptonica", "tesseract").forEach { exclude(group = "org.bytedeco", module = it) }
-    }
-    implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12")
-    implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12:$bytedecoPlatform")
-    implementation("org.bytedeco:javacpp:1.5.12:$bytedecoPlatform")
-
-    for (module in listOf("base", "graphics", "media")) {
-        implementation("org.openjfx:javafx-$module:21.0.5:$javafxPlatform")
-    }
 
     testImplementation("junit:junit:4.13.2")
 }
@@ -259,13 +137,14 @@ tasks.test {
     systemProperty("opentune.live", System.getProperty("opentune.live") ?: "false")
     System.getProperty("opentune.video")?.let { systemProperty("opentune.video", it) }
     // Pictures of the window, drawn offscreen: -Dopentune.shots=/some/folder
-    System.getProperty("opentune.shots")?.let { systemProperty("opentune.shots", it) }
+    System.getProperty("mixtape.shots")?.let { systemProperty("mixtape.shots", it) }
+    System.getProperty("mixtape.icons")?.let { systemProperty("mixtape.icons", it) }
     testLogging { showStandardStreams = true }
 }
 
 compose.desktop {
     application {
-        mainClass = "com.opentune.desktop.MainKt"
+        mainClass = "com.opentune.desktop.mx.MainKt"
         nativeDistributions {
             // What each system's own installer tools make; the AppImage and the portable zip are wrapped
             // around createDistributable's app image by CI (see packaging/appimage.sh).
@@ -275,8 +154,8 @@ compose.desktop {
             packageVersion = "1.0.$appVersionCode"
             description = "A music player for your Music Assistant server"
             vendor = "Mixtape"
-            // What jlink's scan suggests, plus scripting for Rhino, java.sql for the library and EC ciphers for HTTPS.
-            modules("java.instrument", "java.management", "java.net.http", "java.scripting", "java.sql", "jdk.crypto.ec", "jdk.dynalink", "jdk.httpserver", "jdk.jfr", "jdk.unsupported")
+            // What jlink's scan suggests, plus java.naming (OkHttp's certificate check) and EC ciphers for HTTPS.
+            modules("java.instrument", "jdk.unsupported", "java.naming", "jdk.crypto.ec", "java.net.http")
             macOS {
                 iconFile.set(project.file("packaging/icons/AppIcon.icns"))
                 bundleID = "app.mixtape.desktop"

@@ -10,11 +10,10 @@ player, lyrics, Replay, themes and the rest of the interface are kept; the
 YouTube Music back end, the usage counting and the third-party services were
 taken out, and Music Assistant put in their place.
 
-> **Status:** Android only, and young. Most of it has been tested against a real
-> Music Assistant server from a computer, but not yet widely on phones. Expect
-> rough edges and please report them. The desktop, TV, web and iPhone code from
-> OpenTune is still in the repository but has **not** been ported and doesn't
-> work with Music Assistant.
+> **Status:** young. Mixtape runs on **Android** and **Windows**. Most of it has been
+> tested against a real Music Assistant server from a computer, but not yet widely
+> on real phones and PCs. Expect rough edges and please report them. The TV, web
+> and iPhone versions from OpenTune have **not** been ported.
 
 ## What you need
 
@@ -22,14 +21,31 @@ taken out, and Music Assistant put in their place.
   or over a VPN such as NetBird, Tailscale or WireGuard.
 - A **long-lived token** from the Music Assistant web page (create it from your
   user profile there).
-- An Android phone or tablet, Android 8.0 or newer.
+- An Android phone or tablet (Android 8.0 or newer), or a Windows 10 or 11 PC.
 
 ## Get it
 
-Download the APK from the
-[latest release](https://github.com/TheTractorHacker/Mixtape/releases/latest) and
-open it. `arm64-v8a` fits nearly every recent phone. Later releases install over
-earlier ones and keep your data. Obtainium works if you point it at this repository.
+Everything is on the [latest release](https://github.com/TheTractorHacker/Mixtape/releases/latest).
+
+| Where | File |
+|---|---|
+| **Android** | `Mixtape-<version>-arm64-v8a.apk`. Open it and allow the install. `arm64-v8a` fits nearly every recent phone. Later releases install over earlier ones and keep your data. Obtainium works if you point it at this repository. |
+| **Windows 10, 11 (64-bit)** | `Mixtape-<version>-windows-x64.msi` to install, or `…-portable.zip` to unzip and run `Mixtape.exe`. Windows may show a SmartScreen warning because the installer isn't signed: choose More info, then Run anyway. |
+
+The Windows files are added a few minutes after the release appears, when the
+build finishes. Checksums are in `SHA256SUMS-windows.txt`.
+
+### Mixtape for Windows
+
+A desktop player with the same idea: connect to your Music Assistant server and
+play from it. It has Home, Songs, Liked, Albums, Artists, Playlists and search,
+a player bar with seek and volume, hearts that sync with Music Assistant, and
+synced lyrics from the server. It plays through the same Sendspin route as the
+phone and contacts nothing but your server. The token is stored encrypted with
+Windows' own data protection.
+
+It is smaller than the Android app. Not there yet: downloads and offline cache,
+Replay and the YouTube Music import, speaker control, media keys and a tray icon.
 
 ## Connect
 
@@ -117,15 +133,21 @@ anything.
 - Much code inherited from OpenTune for YouTube, Spotify and other services is
   still in the source. It cannot be reached from the app, and the network lock
   would block it, but it hasn't all been deleted yet.
-- Android only. The iPhone build runs through GitHub Actions and hasn't been
-  started.
+- Windows is a first version and has been tested only against a server from a
+  Linux machine, not on Windows itself. The iPhone build runs through GitHub
+  Actions and hasn't been started. TV and the browser aren't ported.
 
 ## Build it yourself
 
 ```
-./gradlew assembleDebug        # app/build/outputs/apk/debug/
+./gradlew assembleDebug        # Android: app/build/outputs/apk/debug/
 ./gradlew testDebugUnitTest    # unit tests
+./gradlew :desktop:run         # the desktop app
 ```
+
+The Windows installer is built by the Windows workflow on GitHub; to build it
+yourself on Windows, run `./gradlew :desktop:packageMsi` (needs the WiX Toolset 3).
+Without an Android SDK, set `MIXTAPE_DESKTOP_ONLY=1` to build only the desktop app.
 
 You need JDK 17 or newer (a few tests want 21) and an Android SDK with platform 37.
 Tests that talk to a real server run only when `MA_LIVE_URL` and `MA_LIVE_TOKEN`

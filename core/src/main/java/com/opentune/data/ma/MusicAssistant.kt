@@ -70,6 +70,9 @@ object MusicAssistant {
         if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null)
     }
 
+    /** Run after a server connects (the phone syncs its likes); the desktop app doesn't need it. */
+    @Volatile var onConnected: (() -> Unit)? = null
+
     private val memoryClientIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** A stable id for this install as a Music Assistant player, so the server keeps one player entry for it. */
@@ -137,7 +140,7 @@ object MusicAssistant {
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId)
                     _server.value = s
                     MaPlayback.warmUp()
-                    com.opentune.data.library.MaLikes.sync()
+                    onConnected?.invoke()
                     return@runCatching s
                 }
                 last = attempt.exceptionOrNull()

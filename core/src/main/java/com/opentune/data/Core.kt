@@ -61,6 +61,7 @@ object Core {
         Subsonic.otherHost = com.opentune.data.ma.MusicAssistant::host
         Http.allowedHosts = { setOfNotNull(com.opentune.data.ma.MusicAssistant.host(), Subsonic.serverHost()) }
         com.opentune.data.lyrics.LyricsRepository.server = { id -> com.opentune.data.ma.MusicAssistant.lyrics(id) }
+        com.opentune.data.ma.MusicAssistant.onConnected = { com.opentune.data.library.MaLikes.sync() }
         com.opentune.data.ma.MaPlayback.warmUp()
         com.opentune.data.library.MaLikes.sync()
         ListenBrainz.init(app)
