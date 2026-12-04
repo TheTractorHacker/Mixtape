@@ -17,7 +17,8 @@ import kotlinx.coroutines.withContext
  * and the saved library songs become favorites on the server. Songs Music Assistant can't find are counted, not guessed.
  */
 object YouTubeImport {
-    data class Progress(val done: Int, val total: Int, val matched: Int)
+    /** [stage] says what is happening now; [recent] the latest songs handled, newest last ("✓" found, "✗" not in Music Assistant). */
+    data class Progress(val done: Int, val total: Int, val matched: Int, val stage: String = "Matching songs against your Music Assistant library", val recent: List<String> = emptyList())
     data class Outcome(val plays: Int, val historySongs: Int, val favorites: Int, val missing: List<String>) {
         val unmatchedSongs get() = missing.size
     }
@@ -34,6 +35,8 @@ object YouTubeImport {
         val ordered = plays.entries.sortedByDescending { it.value }.take(MAX_LOOKUPS).map { it.key }
         val found = HashMap<String, Song?>()
         var done = 0; var matched = 0
+        val recent = ArrayDeque<String>()
+        onProgress(Progress(0, ordered.size, 0, "Looking up ${ordered.size} songs in your Music Assistant library"))
         val gate = Semaphore(4)
         coroutineScope {
             ordered.map { k ->
@@ -42,12 +45,15 @@ object YouTubeImport {
                     val song = gate.withPermit { runCatching { find(e.title, e.artist) }.getOrNull() }
                     synchronized(found) {
                         found[k] = song; done++; if (song != null) matched++
-                        onProgress(Progress(done, ordered.size, matched))
+                        recent.addLast((if (song != null) "✓ " else "✗ ") + label(e.title, e.artist))
+                        while (recent.size > 6) recent.removeFirst()
+                        onProgress(Progress(done, ordered.size, matched, "Matching songs against your Music Assistant library", recent.toList()))
                     }
                 }
             }.forEach { it.await() }
         }
         val now = System.currentTimeMillis()
+        onProgress(Progress(done, ordered.size, matched, "Adding ${wantedHistory.size} plays to your history", recent.toList()))
         val records = wantedHistory.mapNotNull { e ->
             val s = found[key(e.title, e.artist)] ?: return@mapNotNull null
             PlayRecord(
@@ -57,13 +63,17 @@ object YouTubeImport {
         }
         val added = History.addImported(records)
         var hearts = 0
-        wantedLibrary.map { found[key(it.title, it.artist)] }.filterNotNull().distinctBy { it.videoId }.forEach { s ->
+        val toHeart = wantedLibrary.map { found[key(it.title, it.artist)] }.filterNotNull().distinctBy { it.videoId }
+        toHeart.forEachIndexed { i, s ->
+            onProgress(Progress(i, toHeart.size, matched, "Hearting your saved songs on Music Assistant (${i + 1} of ${toHeart.size})", listOf("♥ " + label(s.title, s.artist))))
             if (runCatching { MusicAssistant.setFavorite(s.videoId, true) }.isSuccess) hearts++
         }
         if (hearts > 0) com.opentune.data.library.MaLikes.sync()
         Outcome(added, records.map { it.videoId }.distinct().size, hearts,
-            ordered.filter { found[it] == null }.map { k -> sample.getValue(k).let { e -> if (e.artist.isBlank()) e.title else "${e.title} — ${e.artist}" } })
+            ordered.filter { found[it] == null }.map { k -> sample.getValue(k).let { e -> label(e.title, e.artist) } })
     }
+
+    private fun label(title: String, artist: String) = if (artist.isBlank()) title else "$title — $artist"
 
     private suspend fun find(title: String, artist: String): Song? {
         // Music Assistant searches names, so the title goes alone (cleaned of "(feat. …)"), then title and artist together.

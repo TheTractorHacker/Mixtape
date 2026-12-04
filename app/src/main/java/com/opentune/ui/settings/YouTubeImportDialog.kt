@@ -92,8 +92,10 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                         }
                     }
                     p != null -> {
-                        Text("Matching songs against your Music Assistant library: ${p.done} of ${p.total} (${p.matched} found)")
+                        Text(p.stage, style = MaterialTheme.typography.bodyMedium)
+                        if (p.total > 0) Text("${p.done} of ${p.total} · ${p.matched} found", style = MaterialTheme.typography.labelLarge)
                         LinearProgressIndicator(progress = { if (p.total == 0) 0f else p.done / p.total.toFloat() }, modifier = Modifier.fillMaxWidth())
+                        p.recent.forEach { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     data != null -> {
                         val d = data!!
@@ -114,7 +116,7 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                 outcome != null -> SheetButton("Done", onClick = onDismiss, closes = true)
                 progress != null || reading != null -> Unit
                 data != null -> SheetButton("Import", enabled = history || favorites, onClick = {
-                    progress = YouTubeImport.Progress(0, 0, 0)
+                    progress = YouTubeImport.Progress(0, 0, 0, "Starting")
                     scope.launch {
                         outcome = runCatching { YouTubeImport.run(data!!, history, favorites) { progress = it } }
                             .getOrElse { error = it.message ?: "The import stopped"; progress = null; null }
