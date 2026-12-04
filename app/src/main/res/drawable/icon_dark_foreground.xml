@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Mixtape mark: a cassette with a label strip, a tape window and two reels. Even-odd: the label and window are cut out, the reels stand in the window, their hubs are holes. Inside the 66dp safe zone. -->
+<!-- The Mixtape mark: a cassette with a label strip, a tape window and two reels. Even-odd: the label and window are cut out, the reels stand in the window, their hubs are holes. Scaled to 72% so it sits well inside the 66dp safe zone and the launcher's mask. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <group android:scaleX="0.72" android:scaleY="0.72" android:pivotX="54" android:pivotY="57.3" android:translateY="-3.3">
     <path
         android:fillColor="#FF202635"
         android:fillType="evenOdd"
         android:pathData="M27.6,34.2 h52.8 a6.6,6.6 0 0 1 6.6,6.6 v26.4 a6.6,6.6 0 0 1 -6.6,6.6 h-52.8 a6.6,6.6 0 0 1 -6.6,-6.6 v-26.4 a6.6,6.6 0 0 1 6.6,-6.6 z M36.95,38.05 h34.1 a2.75,2.75 0 0 1 2.75,2.75 v0 a2.75,2.75 0 0 1 -2.75,2.75 h-34.1 a2.75,2.75 0 0 1 -2.75,-2.75 v-0 a2.75,2.75 0 0 1 2.75,-2.75 z M39.7,48.5 h28.6 a8.8,8.8 0 0 1 8.8,8.8 v0 a8.8,8.8 0 0 1 -8.8,8.8 h-28.6 a8.8,8.8 0 0 1 -8.8,-8.8 v0 a8.8,8.8 0 0 1 8.8,-8.8 z M35.85,57.3 a7.15,7.15 0 1 0 14.3,0 a7.15,7.15 0 1 0 -14.3,0 z M57.85,57.3 a7.15,7.15 0 1 0 14.3,0 a7.15,7.15 0 1 0 -14.3,0 z M40.36,57.3 a2.64,2.64 0 1 0 5.28,0 a2.64,2.64 0 1 0 -5.28,0 z M62.36,57.3 a2.64,2.64 0 1 0 5.28,0 a2.64,2.64 0 1 0 -5.28,0 z" />
+    </group>
 </vector>
