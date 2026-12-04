@@ -1,0 +1,24 @@
+name: iOS
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Generate project
+        run: cd ios && xcodegen generate
+      - name: Core tests
+        run: cd ios/OpenTuneCore && swift test
+      - name: Build (unsigned simulator build)
+        run: >-
+          xcodebuild -project ios/OpenTune.xcodeproj -scheme OpenTune
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
