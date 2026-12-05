@@ -122,7 +122,7 @@ object Cast {
                 Log.w(TAG, "couldn't connect to ${target.name}", e)
                 val why = generateSequence<Throwable>(e) { it.cause }.last().let { "${it.javaClass.simpleName}: ${it.message ?: ""}".trim().take(120) }
                 _messages.tryEmit(com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + " ($why)")
-                _error.value = com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + ": $why"
+                _error.value = com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + ": $why [${CastNet.note}; ${CastNet.describe(app)}]"
                 if (_session.value?.target == target) _session.value = null
                 return@launch
             }

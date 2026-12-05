@@ -22,6 +22,23 @@ internal object CastNet {
         }.getOrNull()
     }
 
-    fun bind(socket: java.net.Socket) { runCatching { wifi?.bindSocket(socket) } }
+    /** What was found and whether binding worked, for the error shown when a connection fails. */
+    @Volatile var note = "not looked"
+
+    fun describe(context: Context): String {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return "no manager"
+        return runCatching {
+            cm.allNetworks.joinToString(",") { n ->
+                val c = cm.getNetworkCapabilities(n)
+                listOf("WIFI" to NetworkCapabilities.TRANSPORT_WIFI, "VPN" to NetworkCapabilities.TRANSPORT_VPN, "CELL" to NetworkCapabilities.TRANSPORT_CELLULAR, "ETH" to NetworkCapabilities.TRANSPORT_ETHERNET)
+                    .filter { c?.hasTransport(it.second) == true }.joinToString("+") { it.first }.ifEmpty { "other" }
+            }
+        }.getOrElse { "error ${it.message}" }
+    }
+
+    fun bind(socket: java.net.Socket) {
+        val n = wifi
+        note = if (n == null) "no wifi network" else runCatching { n.bindSocket(socket); "bound" }.getOrElse { "bind failed: ${it.javaClass.simpleName} ${it.message}" }
+    }
     fun bind(socket: java.net.DatagramSocket) { runCatching { wifi?.bindSocket(socket) } }
 }
