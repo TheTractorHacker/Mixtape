@@ -275,7 +275,13 @@ internal fun ReplayStory(summary: ReplaySummary, range: ReplayRange, onDismiss: 
     // Timed by frames rather than an animation, so turning animations off in the
     // system settings doesn't run every page out at once. Holding a finger down pauses.
     // A song's page plays that song, so the top songs run one after another down the list.
-    LaunchedEffect(page) { pages[page].song?.let(onPlay) }
+    // Music from the first page: the top song starts as the story opens, then each song's page plays its own.
+    var playing by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(page) {
+        val wanted = pages[page].song ?: if (page == 0) summary.topSongs.firstOrNull()?.song else null
+        // Not started again when it's already the one playing (the first song's own page follows the opening).
+        if (wanted != null && wanted.videoId != playing) { playing = wanted.videoId; onPlay(wanted) }
+    }
     LaunchedEffect(page) {
         progress = 0f
         var last = withFrameMillis { it }

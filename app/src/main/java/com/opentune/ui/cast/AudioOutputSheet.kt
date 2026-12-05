@@ -55,6 +55,9 @@ fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -
     val output = rememberOutputDeviceName()
     val deviceName = castSession?.target?.name ?: output.ifBlank { "This phone" }
     val casting = castingTo()
+    // With a Music Assistant server, its songs can't be cast from the phone; the server's own players
+    // (Chromecasts, TVs, speakers) are reached through Speakers instead.
+    val viaServer = com.opentune.data.ma.MusicAssistant.server.collectAsState().value != null
     FloatingCard(onDismiss = onDismiss, title = "Audio output", icon = Icons.Rounded.Speaker) {
         Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             OutputRow(
@@ -66,11 +69,12 @@ fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -
             OutputRow(
                 icon = Icons.Rounded.Speaker,
                 title = "Speakers",
-                subtitle = com.opentune.data.ma.MaRemote.now.collectAsState().value?.let { "Controlling ${it.name}" } ?: "Music Assistant players, one or several together",
+                subtitle = com.opentune.data.ma.MaRemote.now.collectAsState().value?.let { "Controlling ${it.name}" }
+                    ?: if (viaServer) "TVs, Chromecasts and speakers on your server" else "Music Assistant players, one or several together",
                 selected = com.opentune.data.ma.MaRemote.now.collectAsState().value != null,
                 chevron = true,
             ) { haptics.tick(); onSpeakers() }
-            OutputRow(
+            if (!viaServer) OutputRow(
                 icon = Icons.Rounded.Cast,
                 title = "Cast",
                 subtitle = casting ?: "Chromecast and Google Cast speakers",

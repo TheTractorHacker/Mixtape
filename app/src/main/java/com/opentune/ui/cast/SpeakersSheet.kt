@@ -76,7 +76,7 @@ fun SpeakersSheet(
             val list = speakers
             when {
                 list == null -> Text("Looking for speakers…", modifier = Modifier.padding(16.dp))
-                list.isEmpty() -> Text(error ?: "Music Assistant has no other players. Add speakers or Home Assistant media players there.", modifier = Modifier.padding(16.dp))
+                list.isEmpty() -> Text(error ?: "Music Assistant has no other players. To see a TV or Chromecast here, turn on its provider (Google Cast, DLNA or Home Assistant) in Music Assistant under Settings, Providers.", modifier = Modifier.padding(16.dp))
                 else -> Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                     list.forEach { s ->
                         val on = s.id in picked
