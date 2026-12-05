@@ -28,6 +28,7 @@ val sharedFromCore = listOf(
     "com/opentune/data/AppLog.kt",
     // The Music Assistant client and the player that plays its audio (Sendspin), shared with the phone.
     "com/opentune/data/ma/MusicAssistant.kt",
+    "com/opentune/data/ma/SearchSpell.kt",
     "com/opentune/data/ma/MaPlayback.kt",
     "com/opentune/data/ma/Sendspin.kt",
 )
