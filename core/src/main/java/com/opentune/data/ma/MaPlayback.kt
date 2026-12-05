@@ -25,10 +25,12 @@ object MaPlayback {
     const val BYTES_PER_SECOND = 44_100 * 2 * 2
     val main = MaPlayer("player", "Mixtape")
     val downloads = MaPlayer("downloads", "Mixtape downloads")
+    /** Feeds a cast device: its own player, so casting never cuts off what the phone itself is playing. */
+    val cast = MaPlayer("cast", "Mixtape cast")
 
     fun play(mediaUri: String, startMs: Long): MaPlayer.Stream = main.play(mediaUri, startMs)
     fun stop() = main.stop()
-    fun release() { main.release(); downloads.release() }
+    fun release() { main.release(); downloads.release(); cast.release() }
     fun warmUp() = main.warmUp()
 }
 

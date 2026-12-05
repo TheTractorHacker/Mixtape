@@ -74,10 +74,10 @@ fun AudioOutputSheet(onDismiss: () -> Unit, onCast: () -> Unit, onPipeline: () -
                 selected = com.opentune.data.ma.MaRemote.now.collectAsState().value != null,
                 chevron = true,
             ) { haptics.tick(); onSpeakers() }
-            if (!viaServer) OutputRow(
+            OutputRow(
                 icon = Icons.Rounded.Cast,
                 title = "Cast",
-                subtitle = casting ?: "Chromecast and Google Cast speakers",
+                subtitle = casting ?: if (viaServer) "Chromecast and Google TV, sent from this phone" else "Chromecast and Google Cast speakers",
                 selected = casting != null,
                 chevron = true,
             ) { haptics.tick(); onCast() }

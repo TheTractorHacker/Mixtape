@@ -25,7 +25,7 @@ object MaSpeakers {
         return all.map { it.jsonObject }.filter { p ->
             val name = p["name"].str().orEmpty()
             p["available"].bool() != false && p["enabled"].bool() != false && p["hide_in_ui"].bool() != true &&
-                (includeOwn || !(name.startsWith("Mixtape (") || name.startsWith("Mixtape downloads (")))
+                (includeOwn || !(name.startsWith("Mixtape (") || name.startsWith("Mixtape downloads (") || name.startsWith("Mixtape cast (")))
         }.mapNotNull { p ->
             val id = p["player_id"].str() ?: return@mapNotNull null
             Speaker(id, p["name"].str() ?: id, p["playback_state"].str(), p["type"].str() == "group")

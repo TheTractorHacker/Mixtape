@@ -40,6 +40,12 @@ object CastServer {
          * asked again with `fresh = true` if the address stops working.
          */
         class Web(override val contentType: String, val open: suspend (fresh: Boolean) -> Pair<String, Map<String, String>>) : Source
+
+        /**
+         * A Music Assistant song, sent on as it arrives from the server: CD-quality audio in a WAV wrapper,
+         * which every Chromecast and DLNA renderer plays. [durationMs] sizes the file so the device can seek.
+         */
+        class Ma(val uri: String, val durationMs: Long) : Source { override val contentType = "audio/wav" }
     }
 
     private var server: ServerSocket? = null
@@ -83,6 +89,7 @@ object CastServer {
             "audio/mpeg" -> "mp3"
             "audio/flac" -> "flac"
             "audio/ogg" -> "ogg"
+            "audio/wav" -> "wav"
             else -> "audio"
         }
         return "http://${host.hostAddress}:$port/s/$token.$ext"
@@ -116,7 +123,54 @@ object CastServer {
                 sendLocal(out, source.contentType, length, range, head) { app.contentResolver.openInputStream(source.uri) ?: error("can't open ${source.uri}") }
             }
             is Source.Web -> sendWeb(out, source, range, head)
+            is Source.Ma -> sendMa(out, source, range, head)
         }
+    }
+
+    /**
+     * A Music Assistant song as a WAV file. The server only streams a song to a player, so this asks it to play
+     * the song on the app's cast player and passes the audio on as it comes. A seek (a Range request) restarts
+     * the song at that second.
+     */
+    private fun sendMa(out: OutputStream, source: Source.Ma, range: String?, head: Boolean) {
+        val bps = com.opentune.data.ma.MaPlayback.BYTES_PER_SECOND
+        val data = if (source.durationMs > 0) source.durationMs * bps / 1000 / 4 * 4 else -1L
+        val total = if (data > 0) WAV_HEADER + data else -1L
+        val startSecond = Ranges.parse(range, total)?.first?.let { if (it > WAV_HEADER) (it - WAV_HEADER) / bps else 0L } ?: 0L
+        val from = if (startSecond > 0) WAV_HEADER + startSecond * bps else 0L
+        val headers = linkedMapOf("Content-Type" to "audio/wav", "Accept-Ranges" to (if (total > 0) "bytes" else "none")) + DLNA_HEADERS
+        if (from == 0L) {
+            respond(out, "200 OK", headers + (if (total > 0) mapOf("Content-Length" to "$total") else emptyMap()))
+        } else {
+            respond(out, "206 Partial Content", headers + mapOf("Content-Length" to "${total - from}", "Content-Range" to "bytes $from-${total - 1}/$total"))
+        }
+        if (head) return
+        var left = if (total > 0) total - from else Long.MAX_VALUE
+        if (from == 0L) {
+            val header = wavHeader(if (data > 0) data else 0xFFFFFFFFL)
+            out.write(header)
+            left -= header.size
+        }
+        val stream = com.opentune.data.ma.MaPlayback.cast.play(source.uri, startSecond * 1000)
+        val buffer = ByteArray(32 * 1024)
+        while (left > 0) {
+            val n = stream.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt(), 15_000)
+            if (n < 0) break
+            out.write(buffer, 0, n)
+            left -= n
+        }
+        out.flush()
+    }
+
+    private const val WAV_HEADER = 44L
+
+    /** The 44 bytes that open a WAV file of 44.1 kHz, 16-bit stereo audio, [data] bytes long. */
+    internal fun wavHeader(data: Long): ByteArray {
+        fun le(v: Long, n: Int) = ByteArray(n) { ((v shr (8 * it)) and 0xFF).toByte() }
+        val byteRate = com.opentune.data.ma.MaPlayback.BYTES_PER_SECOND.toLong()
+        return "RIFF".toByteArray() + le(minOf(data + 36, 0xFFFFFFFFL), 4) + "WAVE".toByteArray() +
+            "fmt ".toByteArray() + le(16, 4) + le(1, 2) + le(2, 2) + le(44_100, 4) + le(byteRate, 4) + le(4, 2) + le(16, 2) +
+            "data".toByteArray() + le(data, 4)
     }
 
     private fun sendLocal(out: OutputStream, type: String, length: Long, range: String?, head: Boolean, open: () -> InputStream) {

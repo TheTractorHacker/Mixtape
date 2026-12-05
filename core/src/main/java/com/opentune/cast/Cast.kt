@@ -127,6 +127,8 @@ object Cast {
         _session.value?.receiver?.close()
         _session.value = null
         CastServer.stop()
+        // The song the server was still sending to the cast player stops with it.
+        if (com.opentune.data.ma.MusicAssistant.server.value != null) Thread({ runCatching { com.opentune.data.ma.MaPlayback.cast.stop() } }, "ma-cast-stop").start()
     }
 
     /** Called when the device drops the connection on its own. */
@@ -191,6 +193,10 @@ object Cast {
                 return@withContext media(CastServer.publish(CastServer.Source.OnPhone(file, type), host), type)
             }
         }
+        // A Music Assistant song: its audio comes to the phone, which passes it on to the device.
+        if (com.opentune.data.ma.MusicAssistant.isMa(id)) {
+            return@withContext media(CastServer.publish(CastServer.Source.Ma(com.opentune.data.ma.MusicAssistant.uriOf(id), duration), host), "audio/wav")
+        }
         // A YouTube song: AAC in MP4, which every device plays, through the phone.
         val type = runCatching { youtube(id, fresh = false).second }.getOrElse {
             Log.w(TAG, "no stream for $id", it)
@@ -202,7 +208,7 @@ object Cast {
     /** Looks up [item]'s stream ahead of time, when it's a YouTube song, so casting it starts at once. */
     suspend fun warm(item: MediaItem) = withContext(Dispatchers.IO) {
         val id = item.mediaId
-        if (Radio.isRadio(id) || LocalMusic.isLocal(id) || Subsonic.isSubsonic(id) || Downloads.fileFor(id) != null) return@withContext
+        if (Radio.isRadio(id) || LocalMusic.isLocal(id) || Subsonic.isSubsonic(id) || com.opentune.data.ma.MusicAssistant.isMa(id) || Downloads.fileFor(id) != null) return@withContext
         runCatching { youtube(id, fresh = false) }
         Unit
     }
