@@ -82,6 +82,13 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                     }
                     o != null -> {
                         Text("Done. ${o.plays} plays of ${o.historySongs} songs added to your history, ${o.favorites} songs hearted on Music Assistant. ${o.unmatchedSongs} songs weren't in your Music Assistant library.")
+                        run {
+                            val t = com.opentune.data.history.TasteReport.build(com.opentune.data.history.History.records.value)
+                            if (!t.isEmpty) {
+                                val top = t.topArtists.take(3).joinToString(", ") { it.title }
+                                Text("Your history now has ${t.totalPlays} plays across ${t.artistCount} artists, ${t.byYear.first().first} to ${t.byYear.last().first}. Top artists: $top. Home's Speed dial and mixes are built from it. See Settings > Listening history > Your taste for the details.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                         if (o.missing.isNotEmpty()) {
                             val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
                             Text("Not in Music Assistant:", style = MaterialTheme.typography.labelLarge)

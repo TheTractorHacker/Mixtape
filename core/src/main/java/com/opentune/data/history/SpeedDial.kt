@@ -36,9 +36,8 @@ object SpeedDial {
         liked: Set<String> = emptySet(),
     ): List<ShelfItem> {
         class Tally(val item: ShelfItem, var score: Double, var last: Long)
-        fun fade(at: Long, halfLifeDays: Double) = exp(-((now - at).coerceAtLeast(0L).toDouble() / DAY_MS) * Math.log(2.0) / halfLifeDays)
-        fun weight(at: Long) = fade(at, HALF_LIFE_DAYS)
-        fun taste(at: Long) = weight(at) + LONG_WEIGHT * fade(at, LONG_HALF_LIFE_DAYS)
+        fun weight(at: Long) = fade(at, now, HALF_LIFE_DAYS)
+        fun taste(at: Long) = tasteWeight(at, now)
         val tallies = LinkedHashMap<String, Tally>()
         for (r in records) {
             // An old record has no listened time; a short one was skipped.
@@ -67,6 +66,16 @@ object SpeedDial {
     }
 
     private const val COLLECTION_WEIGHT = 3.0
+
+    private fun fade(at: Long, now: Long, halfLifeDays: Double) =
+        exp(-((now - at).coerceAtLeast(0L).toDouble() / DAY_MS) * Math.log(2.0) / halfLifeDays)
+
+    /** What one listen at [at] is worth to a song's rank: fresh listening counts most, old listening still counts. */
+    fun tasteWeight(at: Long, now: Long): Double = fade(at, now, HALF_LIFE_DAYS) + LONG_WEIGHT * fade(at, now, LONG_HALF_LIFE_DAYS)
+
+    /** Short of this, a listen was a skip. */
+    fun isSkip(r: PlayRecord): Boolean = r.listenedMs in 1 until SKIPPED_MS
+    const val LIKED_POINTS = LIKED_BONUS
 
     /** Recent local listening takes effect immediately, while account picks fill unused places. */
     fun personalized(local: List<ShelfItem>, account: List<ShelfItem>, limit: Int = 60): List<ShelfItem> =

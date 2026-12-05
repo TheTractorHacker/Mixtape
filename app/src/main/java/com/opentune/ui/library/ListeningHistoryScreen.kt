@@ -27,7 +27,7 @@ import androidx.compose.ui.Alignment
  * here, so a listen the app already has is never counted twice.
  */
 @Composable
-fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit) {
+fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit, onTaste: () -> Unit = {}) {
     var remote by remember { mutableStateOf(false) }
     val signedIn by AccountStore.signedIn.collectAsState()
     // The account's history as YouTube Music has it; null while it loads,
@@ -50,6 +50,9 @@ fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, 
     val songs = remember(ordered) { ordered.map { it.toSong() } }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { PageHeader("Listening history", onBack = onBack) }
+        if (songs.isNotEmpty()) item {
+            androidx.compose.material3.FilledTonalButton(onTaste, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { Text("Your taste: what the app has learned from this") }
+        }
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                 SegmentedButton(!remote, { remote = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Local") }
