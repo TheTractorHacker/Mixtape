@@ -61,6 +61,11 @@ data class ReplaySummary(
     val activeDays: Int = 0,
     /** The day with the most listening (its start, in ms) and how long it was. */
     val biggestDay: Pair<Long, Long>? = null,
+    /**
+     * How much of each song was heard, 0..1, over listens made here whose length is known; null when there are
+     * too few to say. Low means a lot of skipping.
+     */
+    val completion: Float? = null,
 )
 
 /**
@@ -193,7 +198,13 @@ object History {
                 }
                 .sortedWith(compareByDescending<TopEntry> { it.plays }.thenByDescending { it.listenedMs })
                 .take(25)
+        // Only listens made on this device: an imported listen has no time heard to compare with.
+        val heard = window.filter { !it.fromAccount && it.listenedMs > 0 }.mapNotNull { r ->
+            val length = r.durationText.durationMillis()
+            length.takeIf { it > 0 }?.let { (r.listenedMs.toFloat() / it).coerceIn(0f, 1f) }
+        }
         return ReplaySummary(
+            completion = heard.takeIf { it.size >= 30 }?.average()?.toFloat(),
             totalPlays = window.size,
             listenedMs = window.sumOf { it.listenedMs },
             songCount = window.distinctBy { it.videoId }.size,

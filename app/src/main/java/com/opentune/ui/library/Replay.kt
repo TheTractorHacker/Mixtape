@@ -79,6 +79,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.opentune.data.history.ReplaySummary
 import com.opentune.data.history.TopEntry
 import com.opentune.data.model.CARD_ART_PX
+import com.opentune.data.model.Song
 import com.opentune.data.model.artworkAt
 import com.opentune.ui.components.Artwork
 import java.util.Calendar
@@ -250,7 +251,7 @@ private fun ExperienceCard(face: CardFace, index: Int, name: String, since: Stri
 }
 
 /** One page of the story: its colours and what's on it. */
-private class StoryPage(val top: Color, val bottom: Color, val content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)
+private class StoryPage(val top: Color, val bottom: Color, val song: Song? = null, val ms: Int = PAGE_MS, val content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit)
 
 private const val PAGE_MS = 6_000
 
@@ -260,7 +261,7 @@ private const val PAGE_MS = 6_000
  * and each page can be shared as a picture.
  */
 @Composable
-internal fun ReplayStory(summary: ReplaySummary, range: ReplayRange, onDismiss: () -> Unit) {
+internal fun ReplayStory(summary: ReplaySummary, range: ReplayRange, onDismiss: () -> Unit, onPlay: (Song) -> Unit = {}) {
     // The artists with their own photos, not the cover of a song of theirs, once they're found.
     val withFaces = rememberArtistFaces(summary)
     val pages = remember(withFaces, range) { storyPages(withFaces, range) }
@@ -273,12 +274,14 @@ internal fun ReplayStory(summary: ReplaySummary, range: ReplayRange, onDismiss: 
     val focus = remember { FocusRequester() }
     // Timed by frames rather than an animation, so turning animations off in the
     // system settings doesn't run every page out at once. Holding a finger down pauses.
+    // A song's page plays that song, so the top songs run one after another down the list.
+    LaunchedEffect(page) { pages[page].song?.let(onPlay) }
     LaunchedEffect(page) {
         progress = 0f
         var last = withFrameMillis { it }
         while (progress < 1f) {
             val now = withFrameMillis { it }
-            if (!held) progress = (progress + (now - last) / PAGE_MS.toFloat()).coerceAtMost(1f)
+            if (!held) progress = (progress + (now - last) / pages[page].ms.toFloat()).coerceAtMost(1f)
             last = now
         }
         if (page < pages.lastIndex) page++
@@ -377,7 +380,7 @@ private fun Footnote(text: String) {
  * allows, its name under it, and what it took as two figures.
  */
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Hero(entry: TopEntry, round: Boolean, minutes: Long, plays: Int) {
+private fun androidx.compose.foundation.layout.ColumnScope.Hero(entry: TopEntry, round: Boolean, minutes: Long, plays: Int, rank: Int? = null) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
         // Room under the picture for the name and the figures.
         val side = minOf(maxWidth * 0.78f, maxHeight - 132.dp).coerceAtLeast(96.dp)
@@ -388,6 +391,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Hero(entry: TopEntry,
             if (!round && entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rank?.let { Chip("#$it") }
                 Chip(com.opentune.i18n.Tr.f("{0} min", minutes))
                 Chip(plays(plays))
             }
@@ -536,11 +540,15 @@ private fun storyPages(s: ReplaySummary, range: ReplayRange): List<StoryPage> = 
             RunnersUp(s.topArtists, round = true)
         })
     }
-    s.topSongs.firstOrNull()?.let { t ->
-        add(StoryPage(Color(0xFF3D7146), Color(0xFF1B3520)) {
-            Heading("In total, " to false, com.opentune.i18n.Tr.f("{0} songs", s.songCount) to true, com.opentune.i18n.Tr.f(" filled your {0}.", word) to false)
-            Hero(t, round = false, minutes = minutes(t.listenedMs), plays = t.plays)
-            RunnersUp(s.topSongs, round = false)
+    // The top songs, one to a page from the first down, each playing as it's shown.
+    val ranked = s.topSongs.take(5)
+    ranked.forEachIndexed { i, t ->
+        val colours = listOf(0xFF3D7146 to 0xFF1B3520, 0xFF2F6E52 to 0xFF173528, 0xFF2E6B70 to 0xFF15343A, 0xFF35607A to 0xFF172C3A, 0xFF4A5A8A to 0xFF1D2441)[i]
+        add(StoryPage(Color(colours.first), Color(colours.second), song = t.song, ms = 12_000) {
+            if (i == 0) Heading("In total, " to false, com.opentune.i18n.Tr.f("{0} songs", s.songCount) to true, com.opentune.i18n.Tr.f(" filled your {0}.", word) to false)
+            else Heading("Number " to false, "${i + 1}" to true, " on your list." to false)
+            Hero(t, round = false, minutes = minutes(t.listenedMs), plays = t.plays, rank = i + 1)
+            if (i == 0) Footnote("Your top song is playing. The next four follow.")
         })
     }
     s.topAlbums.firstOrNull()?.let { al ->
@@ -570,6 +578,44 @@ private fun storyPages(s: ReplaySummary, range: ReplayRange): List<StoryPage> = 
         Spacer(Modifier.height(12.dp))
         Bars("Your week", s.byWeekday, WEEKDAYS)
     })
+    // How you listen, on two scales worked out from your own history.
+    run {
+        val repeat = (1f - s.songCount / s.totalPlays.toFloat()).coerceIn(0f, 1f)
+        val topShare = s.topSongs.take(5).sumOf { it.plays } / s.totalPlays.toFloat()
+        // 0 is an explorer, 1 a loyalist: how much of the listening is the same songs again.
+        val loyal = (repeat * 0.6f + (topShare * 2f).coerceIn(0f, 1f) * 0.4f).coerceIn(0f, 1f)
+        val completion = s.completion
+        // 0 is chill, 1 aggressive: how quickly songs are skipped.
+        val edge = completion?.let { (1f - it).coerceIn(0f, 1f) }
+        add(StoryPage(Color(0xFF4B3A7A), Color(0xFF1E1638)) {
+            Heading("Your " to false, "listening style" to true, "." to false)
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center) {
+                Text(
+                    when {
+                        loyal >= 0.6f -> "Loyalist"
+                        loyal <= 0.3f -> "Explorer"
+                        else -> "Balanced"
+                    },
+                    color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold,
+                )
+                Spacer(Modifier.height(20.dp))
+                StyleScale("Explorer", "Loyalist", loyal)
+                Spacer(Modifier.height(28.dp))
+                if (edge != null) {
+                    StyleScale("Chill", "Aggressive", edge, middle = "Neutral")
+                    Spacer(Modifier.height(8.dp))
+                    Footnote(
+                        when {
+                            edge < 0.25f -> "You let songs play out. Very chill."
+                            edge > 0.5f -> "You skip a lot, so you're on the aggressive side."
+                            else -> "You skip now and then. Neutral."
+                        },
+                    )
+                } else Footnote("Chill or aggressive shows up after about 30 plays on this device.")
+            }
+            Footnote("Worked out on this device from how often you repeat songs and how often you skip. It doesn't listen to the music itself.")
+        })
+    }
     add(StoryPage(Color(0xFF6E4630), Color(0xFF2A1A10)) {
         Heading("Your " to false, (if (range == ReplayRange.ALL) "music" else word) to true, " in music." to false)
         // The top four songs' covers, as a square.
@@ -602,5 +648,22 @@ private fun SummaryLine(label: String, value: String) {
     Row {
         Text(label, Modifier.width(96.dp), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
         Text(value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** A scale between two ends with a dot where you sit, 0 at the left end and 1 at the right. */
+@Composable
+private fun StyleScale(left: String, right: String, at: Float, middle: String? = null) {
+    Column(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)))
+            Box(Modifier.offset(x = (maxWidth - 22.dp) * at.coerceIn(0f, 1f)).size(22.dp).clip(CircleShape).background(Color.White))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(left, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            middle?.let { Text(it, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp); Spacer(Modifier.weight(1f)) }
+            Text(right, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }

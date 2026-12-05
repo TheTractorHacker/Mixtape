@@ -179,7 +179,7 @@ fun ReplayScreen(contentPadding: PaddingValues, actions: SongActions, onBack: ()
     var sharing by rememberSaveable { mutableStateOf(false) }
     var story by rememberSaveable { mutableStateOf(false) }
     if (sharing) ReplayShareSheet(summary, pastYear?.toString() ?: range.heading(), onDismiss = { sharing = false })
-    if (story) ReplayStory(summary, if (pastYear != null) ReplayRange.ALL else range, onDismiss = { story = false })
+    if (story) ReplayStory(summary, if (pastYear != null) ReplayRange.ALL else range, onDismiss = { story = false }, onPlay = { actions.playAll(listOf(it), 0, false, "Replay") })
     val name = account?.name ?: com.opentune.data.together.Together.savedName.takeIf { it.isNotBlank() } ?: "You"
     val since = remember(records) { memberSince(records.lastOrNull()?.playedAt) }
     // The page takes the colour of the card in front.

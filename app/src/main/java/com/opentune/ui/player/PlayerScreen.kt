@@ -1458,7 +1458,6 @@ fun PlayerLayout(
             SongMenuSheet(
                 current,
                 onDismiss = { showMenu = false },
-                asPage = true,
                 tools = { close ->
                     MenuRow(Icons.Rounded.Route, "Signal path") { close(); showSignal = true }
                     MenuRow(Icons.Rounded.Speaker, com.opentune.data.ma.MaRemote.now.value?.let { "Control ${it.name}" } ?: "Play on speakers") { close(); if (com.opentune.data.ma.MaRemote.now.value != null) showRemote = true else showSpeakers = true }

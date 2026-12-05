@@ -628,14 +628,15 @@ private fun Pill(text: String, icon: ImageVector?, filled: Boolean, look: Look, 
             .clip(CircleShape)
             .then(if (filled) Modifier.background(look.ink) else Modifier.border(1.dp, look.ink.copy(alpha = 0.4f), CircleShape))
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
             Icon(icon, null, tint = ink, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium))
+        Text(text, style = TextStyle(color = ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1, softWrap = false)
     }
 }
 
@@ -1016,16 +1017,16 @@ private fun BoxScope.SummarySlide(title: String, s: Wrapped.Summary, look: Look,
                 }
                 Column(Modifier.weight(1f)) {
                     Eyebrow("Listener", look)
-                    Text(s.clock.title, style = display(26.sp, look.ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(s.clock.title, style = display(22.sp, look.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         Spacer(Modifier.height(22.dp))
         // Buttons take their own taps (and the gaps between them), so the story doesn't turn.
-        Row(Modifier.rise(b).pointerInput(Unit) { detectTapGestures { } }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Play", Icons.Rounded.PlayArrow, filled = true, look, onPlay)
-            Pill("Shuffle", Icons.Rounded.Shuffle, filled = false, look, onShuffle)
-            Pill("Share", Icons.Rounded.Share, filled = false, look, onShare)
+        Row(Modifier.rise(b).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill("Play", Icons.Rounded.PlayArrow, filled = true, look, onPlay, Modifier.weight(1f))
+            Pill("Shuffle", Icons.Rounded.Shuffle, filled = false, look, onShuffle, Modifier.weight(1f))
+            Pill("Share", Icons.Rounded.Share, filled = false, look, onShare, Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
         Text(
