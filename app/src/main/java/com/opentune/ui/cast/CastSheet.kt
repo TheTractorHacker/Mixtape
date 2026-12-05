@@ -69,6 +69,7 @@ fun CastSheet(onDismiss: () -> Unit) {
     val devices by Cast.devices.collectAsState()
     val scanning by Cast.scanning.collectAsState()
     val session by Cast.session.collectAsState()
+    val error by Cast.error.collectAsState()
     LaunchedEffect(Unit) { Cast.scan(context) }
     FloatingCard(onDismiss = onDismiss, title = "Play on", icon = Icons.Rounded.Cast) {
         Column(Modifier.verticalScroll(rememberScrollState()).animateContentSize().padding(bottom = 12.dp)) {
@@ -122,6 +123,14 @@ fun CastSheet(onDismiss: () -> Unit) {
                         Text("Search again")
                     }
                 }
+            }
+            error?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
             }
             devices.forEach { d ->
                 DeviceRow(d, session?.target?.id == d.id) {

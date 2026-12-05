@@ -78,6 +78,10 @@ object Cast {
     /** Things to tell the person: a device that couldn't be reached, a song it couldn't play. */
     val messages: SharedFlow<String> = _messages
 
+    private val _error = MutableStateFlow<String?>(null)
+    /** Why the last connection failed, for the sheet to show; cleared on the next try. */
+    val error: StateFlow<String?> = _error
+
     private var scanJob: Job? = null
     private var connectJob: Job? = null
 
@@ -102,6 +106,7 @@ object Cast {
     fun connect(context: Context, target: CastTarget) {
         val app = context.applicationContext
         disconnect()
+        _error.value = null
         _session.value = Session(target, null)
         connectJob = scope.launch {
             val receiver = try {
@@ -116,6 +121,7 @@ object Cast {
                 Log.w(TAG, "couldn't connect to ${target.name}", e)
                 val why = generateSequence<Throwable>(e) { it.cause }.last().let { "${it.javaClass.simpleName}: ${it.message ?: ""}".trim().take(120) }
                 _messages.tryEmit(com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + " ($why)")
+                _error.value = com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + ": $why"
                 if (_session.value?.target == target) _session.value = null
                 return@launch
             }
