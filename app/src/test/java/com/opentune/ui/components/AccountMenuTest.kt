@@ -27,14 +27,24 @@ import org.robolectric.annotation.Config
 class AccountMenuTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun signedOutItOffersSignInAndSettings() {
+    @Test fun signedOutItLeadsWithTheMusicServerNotASignIn() {
         var went = ""
-        val nav = AccountMenuNav(addAccount = { went = "login" }, manageAccounts = { went = "manage" }, settings = { went = "settings" })
+        val nav = AccountMenuNav(addAccount = { went = "login" }, manageAccounts = { went = "manage" }, settings = { went = "settings" }, history = { went = "history" }, downloads = { went = "downloads" })
         compose.setContent { MaterialTheme(darkColorScheme()) { AccountMenu(nav, onDismiss = {}) } }
-        compose.onNodeWithText("Account").assertExists()
-        compose.onNodeWithText("Manage accounts").assertDoesNotExist()
-        compose.onNodeWithText("Sign in").performClick()
-        assertEquals("login", went)
+        compose.onNodeWithText("Mixtape").assertExists()
+        compose.onNodeWithText("Sign in").assertDoesNotExist()
+        compose.onNodeWithText("Add account").assertDoesNotExist()
+        compose.onNodeWithText("Not connected. Tap to set up").assertExists()
+        compose.onNodeWithText("Music Assistant").performClick()
+        assertEquals("manage", went)
+    }
+
+    @Test fun historyAndDownloadsLeadThere() {
+        var went = ""
+        val nav = AccountMenuNav(addAccount = { went = "login" }, manageAccounts = { went = "manage" }, settings = { went = "settings" }, history = { went = "history" }, downloads = { went = "downloads" })
+        compose.setContent { MaterialTheme(darkColorScheme()) { AccountMenu(nav, onDismiss = {}) } }
+        compose.onNodeWithText("Listening history").performClick()
+        assertEquals("history", went)
     }
 
     @Test fun settingsLeadsToSettings() {

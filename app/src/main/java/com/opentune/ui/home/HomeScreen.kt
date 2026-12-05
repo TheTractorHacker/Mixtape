@@ -111,6 +111,8 @@ fun HomeScreen(
     covered: Boolean = false,
     /** Opens every Speed dial pick on a page of its own. */
     onOpenSpeedDial: () -> Unit = {},
+    /** Opens the listening history, where a streak or a run of new artists is counted. */
+    onOpenHistory: () -> Unit = {},
 ) {
     val platform = "android"
     val runtime by com.opentune.data.config.RemoteConfig.state.collectAsState()
@@ -402,7 +404,18 @@ fun HomeScreen(
                     }
                 }
             }
-            if (ui.homeStreaks && badges.isNotEmpty()) item(key = "streaks") { StreakPills(badges) }
+            if (ui.homeStreaks && badges.isNotEmpty()) item(key = "streaks") {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                StreakPills(badges) { badge ->
+                    if (badge is com.opentune.data.history.Streaks.Badge.ArtistHours) {
+                        // "25 hours of X" opens X; if the library doesn't know the name, the history does.
+                        scope.launch {
+                            val id = MusicRepository.artistIdByName(badge.artist)
+                            if (id != null) onItemClick(ShelfItem(badge.artist, "", null, null, id)) else onOpenHistory()
+                        }
+                    } else onOpenHistory()
+                }
+            }
             item(key = "festival") { FestivalCard() }
             itemsIndexed(runtime.banners.filter { platform in it.platforms && it.id !in closedBanners }, key = { _, banner -> "remote-banner:${banner.id}" }) { _, banner ->
                 RemoteBannerCard(banner)
@@ -775,7 +788,7 @@ internal fun DaylistHero(mix: com.opentune.data.history.DailyMixes.Mix, onPlay: 
 
 /** Streaks and milestones, small, in one row under the greeting. */
 @Composable
-internal fun StreakPills(badges: List<com.opentune.data.history.Streaks.Badge>) {
+internal fun StreakPills(badges: List<com.opentune.data.history.Streaks.Badge>, onClick: (com.opentune.data.history.Streaks.Badge) -> Unit = {}) {
     androidx.compose.foundation.lazy.LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
@@ -791,7 +804,8 @@ internal fun StreakPills(badges: List<com.opentune.data.history.Streaks.Badge>) 
                         else com.opentune.i18n.Tr.f("{0} hours of {1}", b.hours, b.artist))
             }
             Row(
-                Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+                Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable { onClick(badges[i]) }
+                    .padding(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)

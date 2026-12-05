@@ -111,7 +111,7 @@ object MusicRepository {
     }
 
     suspend fun search(query: String, filter: SearchFilter): List<SearchResult> = io {
-        val r = MusicAssistant.search(query)
+        val r = MusicAssistant.searchForgiving(query)
         val rows = ArrayList<SearchResult>()
         fun songs() = r.songs.forEachIndexed { i, s -> rows += if (i == 0 && filter == SearchFilter.ALL) SearchResult.TopTrack(s) else SearchResult.Track(s) }
         fun browse(items: List<BrowseItem>) = items.forEach { rows += SearchResult.Browse(it) }
@@ -127,7 +127,7 @@ object MusicRepository {
     }
 
     suspend fun suggestions(input: String): List<String> = io {
-        val r = MusicAssistant.search(input, limit = 5)
+        val r = MusicAssistant.searchForgiving(input, limit = 5)
         (r.songs.map { it.title } + r.albums.map { it.title } + r.artists.map { it.title }).distinct().take(8)
     }
 
@@ -206,6 +206,12 @@ object MusicRepository {
         if (name.equals(first, ignoreCase = true)) song.artistId?.let { return it }
         val found = io { runCatching { MusicAssistant.artists(search = name, limit = 5) }.getOrDefault(emptyList()) }
         return (found.firstOrNull { it.title.equals(name, ignoreCase = true) } ?: found.firstOrNull())?.browseId
+    }
+
+    /** An artist in your library by name, for a chip that says "25 hours of X". */
+    suspend fun artistIdByName(name: String): String? {
+        val found = io { runCatching { MusicAssistant.artists(search = name, limit = 5) }.getOrDefault(emptyList()) }
+        return found.firstOrNull { it.title.equals(name, ignoreCase = true) }?.browseId
     }
 
     suspend fun albumIdFor(song: Song): String? = song.albumId

@@ -10,6 +10,9 @@ import com.opentune.data.model.ShelfItem
 import com.opentune.data.model.Song
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -186,7 +189,7 @@ object MusicAssistant {
         items("music/albums/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ALBUM) }
 
     suspend fun artists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
-        items("music/artists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ARTIST) }
+        fillArtistCovers(items("music/artists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.ARTIST) })
 
     suspend fun playlists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/playlists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.PLAYLIST) }
@@ -226,6 +229,76 @@ object MusicAssistant {
 
     data class Results(val songs: List<Song>, val albums: List<BrowseItem>, val artists: List<BrowseItem>, val playlists: List<BrowseItem>)
 
+    /**
+     * [search], and when nothing it found looks like what was typed, once more with the spelling your library
+     * uses ("downtwn" finds "Downtown"). The corrected results come first.
+     */
+    suspend fun searchForgiving(query: String, limit: Int = 25): Results {
+        val first = search(query, limit)
+        val typed = SearchSpell.normalize(query)
+        if (typed.length < 4) return first
+        val found = first.songs.any { typed in SearchSpell.normalize(it.title + " " + it.artist) } ||
+            first.albums.any { typed in SearchSpell.normalize(it.title + " " + it.subtitle) } ||
+            first.artists.any { typed in SearchSpell.normalize(it.title) } ||
+            first.playlists.any { typed in SearchSpell.normalize(it.title) }
+        if (found) return first
+        val fixed = runCatching { SearchSpell.correct(query, vocabulary()) }.getOrNull()?.takeIf { it != typed } ?: return first
+        val second = runCatching { search(fixed, limit) }.getOrNull() ?: return first
+        return Results(
+            (second.songs + first.songs).distinctBy { it.videoId },
+            (second.albums + first.albums).distinctBy { it.browseId },
+            (second.artists + first.artists).distinctBy { it.browseId },
+            (second.playlists + first.playlists).distinctBy { it.browseId },
+        )
+    }
+
+    private var vocabulary: Triple<String, Long, SearchSpell.Vocabulary>? = null
+
+    /** The names of your artists, albums and playlists, kept for ten minutes. */
+    private suspend fun vocabulary(): SearchSpell.Vocabulary {
+        val server = _server.value?.url.orEmpty()
+        vocabulary?.let { (url, at, v) -> if (url == server && System.currentTimeMillis() - at < 10 * 60_000L) return v }
+        val names = ArrayList<String>()
+        for (command in listOf("music/artists/library_items", "music/albums/library_items", "music/playlists/library_items")) {
+            names += items(command, false, null, 5000, 0, "name").mapNotNull { it.obj()["name"].string() }
+        }
+        return SearchSpell.Vocabulary(names).also { vocabulary = Triple(server, System.currentTimeMillis(), it) }
+    }
+
+    /** Artists Music Assistant has no picture of borrow the cover of one of their albums. */
+    private val artistCovers = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private suspend fun artistCover(uri: String): String? {
+        artistCovers[uri]?.let { return it.ifEmpty { null } }
+        val u = parseUri(uri) ?: return null
+        val albums = runCatching {
+            call("music/artists/artist_albums", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list()
+        }.getOrNull() ?: return null
+        val cover = albums.firstNotNullOfOrNull { imageId(it.obj()) }?.let(::coverRef)
+        artistCovers[uri] = cover.orEmpty()
+        return cover
+    }
+
+    private suspend fun fillArtistCovers(items: List<BrowseItem>): List<BrowseItem> {
+        val missing = items.filter { it.type == BrowseType.ARTIST && it.thumbnailUrl == null }.take(MAX_ARTIST_FILL)
+        if (missing.isEmpty()) return items
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val covers = kotlinx.coroutines.coroutineScope {
+            missing.map { item -> async { gate.withPermit { item.browseId to artistCover(item.browseId) } } }.awaitAll().toMap()
+        }
+        return items.map { item -> covers[item.browseId]?.let { item.copy(thumbnailUrl = it) } ?: item }
+    }
+
+    private suspend fun fillShelfArtists(shelves: List<HomeShelf>): List<HomeShelf> {
+        val artists = shelves.flatMap { it.items }.filter { it.thumbnailUrl == null && it.browseId?.let { id -> parseUri(id)?.type } == "artist" }.take(MAX_ARTIST_FILL)
+        if (artists.isEmpty()) return shelves
+        val gate = kotlinx.coroutines.sync.Semaphore(6)
+        val covers = kotlinx.coroutines.coroutineScope {
+            artists.map { item -> async { gate.withPermit { item.browseId!! to artistCover(item.browseId!!) } } }.awaitAll().toMap()
+        }
+        return shelves.map { shelf -> shelf.copy(items = shelf.items.map { item -> item.browseId?.let { covers[it] }?.let { item.copy(thumbnailUrl = it) } ?: item }) }
+    }
+
     suspend fun search(query: String, limit: Int = 25): Results {
         val r = call("music/search", buildJsonObject {
             put("search_query", query)
@@ -235,7 +308,7 @@ object MusicAssistant {
         return Results(
             r["tracks"].list().map(::song),
             r["albums"].list().map { browse(it, BrowseType.ALBUM) },
-            r["artists"].list().map { browse(it, BrowseType.ARTIST) },
+            fillArtistCovers(r["artists"].list().map { browse(it, BrowseType.ARTIST) }),
             r["playlists"].list().map { browse(it, BrowseType.PLAYLIST) },
         )
     }
@@ -248,7 +321,7 @@ object MusicAssistant {
 
     /** MA's own home feed: its recommendation folders become shelves. */
     suspend fun home(): List<HomeShelf> =
-        shelvesFrom(call("music/recommendations", buildJsonObject {}))
+        fillShelfArtists(shelvesFrom(call("music/recommendations", buildJsonObject {})))
 
     // ---- Likes and history -------------------------------------------------------------
 
@@ -429,4 +502,5 @@ object MusicAssistant {
     private fun JsonElement?.bool(): Boolean? = (this as? JsonPrimitive)?.booleanOrNull
 
     private const val MAX_PAGES = 40
+    private const val MAX_ARTIST_FILL = 60
 }

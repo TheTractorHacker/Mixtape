@@ -598,6 +598,8 @@ fun AppRoot(vm: PlayerViewModel) {
                         addAccount = { nav.navigate("login") },
                         manageAccounts = { nav.navigate("settings?page=account") },
                         settings = { nav.navigate("settings") },
+                        history = { nav.navigate("history") },
+                        downloads = { nav.navigate("downloads") },
                     )
                 }
                 CompositionLocalProvider(LocalHazeState provides null, com.opentune.ui.components.LocalAccountMenu provides accountMenu) {
@@ -619,6 +621,7 @@ fun AppRoot(vm: PlayerViewModel) {
                                 onRecognize = { nav.navigate("recognize") },
                                 covered = playerCovers,
                                 onOpenSpeedDial = { nav.navigate("speed-dial") },
+                                onOpenHistory = { nav.navigate("history") },
                             )
                         }
                         page("speed-dial") {

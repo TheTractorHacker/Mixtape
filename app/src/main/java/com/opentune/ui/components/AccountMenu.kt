@@ -25,7 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -52,25 +54,29 @@ import com.opentune.ui.theme.Text
 
 /** Where the account menu leads, provided once by the app shell for every page's account button. */
 class AccountMenuNav(
-    /** Google's sign-in page, to add an account (or sign in). */
+    /** Google's sign-in page, to add an account. Only offered when an account is already signed in. */
     val addAccount: () -> Unit,
-    /** Settings, open on its Account & integrations page. */
+    /** Settings, open on its Music Assistant page: the server, and any other account. */
     val manageAccounts: () -> Unit,
     val settings: () -> Unit,
+    val history: () -> Unit = settings,
+    val downloads: () -> Unit = settings,
 )
 
 /** Null outside the app shell (a test, a preview): the button then just opens Settings. */
 val LocalAccountMenu = staticCompositionLocalOf<AccountMenuNav?> { null }
 
 /**
- * The account button's menu, from the top corner it was opened from: the accounts on this
- * phone with a tick on the one in use (tap another to switch), then Add account, Manage
- * accounts and Settings.
+ * The account button's menu, from the top corner it was opened from. Mixtape's one account is
+ * your Music Assistant server, so that leads: whether it's connected and where, then Listening
+ * history, Downloads and Settings. Accounts signed in on this phone (an older sign-in) are listed
+ * above, with a tick on the one in use.
  */
 @Composable
 fun AccountMenu(nav: AccountMenuNav, onDismiss: () -> Unit) {
     val accounts by AccountStore.accounts.collectAsState()
     val signedIn by AccountStore.signedIn.collectAsState()
+    val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     val calm = AppSettings.ui.collectAsState().value.reduceAnimation
     // Grows out of the button's corner, and shrinks back into it.
     val shown = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -118,10 +124,29 @@ fun AccountMenu(nav: AccountMenuNav, onDismiss: () -> Unit) {
             ) {
                 val active = accounts.firstOrNull { it.active }
                 Text(
-                    if (signedIn) "Switch account" else "Account",
+                    if (signedIn) "Switch account" else "Mixtape",
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
+                if (!signedIn) {
+                    // The account is the server: where it is, and a way to change it.
+                    Row(
+                        Modifier.fillMaxWidth().clickable { close(); nav.manageAccounts() }.padding(horizontal = 24.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Dns, null, Modifier.size(26.dp), tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+                            Text("Music Assistant", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            Text(
+                                server?.let { (it.name?.takeIf { n -> n.isNotBlank() } ?: it.url.substringAfter("://").trimEnd('/')) + " · connected" } ?: "Not connected. Tap to set up",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 if (active != null && active.email.isNotBlank()) {
                     Text(
                         active.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -147,8 +172,12 @@ fun AccountMenu(nav: AccountMenuNav, onDismiss: () -> Unit) {
                         if (acc.active) Icon(Icons.Rounded.Check, "In use", Modifier.size(26.dp))
                     }
                 }
-                MenuLine(Icons.Rounded.Add, if (signedIn) "Add account" else "Sign in") { close(); nav.addAccount() }
-                if (signedIn) MenuLine(Icons.Rounded.Close, "Manage accounts") { close(); nav.manageAccounts() }
+                if (signedIn) {
+                    MenuLine(Icons.Rounded.Add, "Add account") { close(); nav.addAccount() }
+                    MenuLine(Icons.Rounded.Dns, "Music Assistant and accounts") { close(); nav.manageAccounts() }
+                }
+                MenuLine(Icons.Rounded.History, "Listening history") { close(); nav.history() }
+                MenuLine(Icons.Rounded.Download, "Downloads") { close(); nav.downloads() }
                 MenuLine(Icons.Rounded.Settings, "Settings") { close(); nav.settings() }
             }
             }
