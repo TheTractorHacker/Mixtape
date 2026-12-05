@@ -106,7 +106,8 @@ You can change or remove the server under **Settings → Music Assistant**.
 
 1. In [Google Takeout](https://takeout.google.com), choose **only** "YouTube and
    YouTube Music". Under its options select **history** and **music library
-   songs**, with history in **JSON** format. A small export is much quicker than
+   songs**. History in either **JSON** or Takeout's default **HTML** format
+   works. A small export is much quicker than
    one that includes your videos.
 2. Pick the `.zip` in the import dialog. It is read on the phone and nothing is
    uploaded.

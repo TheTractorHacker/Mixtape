@@ -26,6 +26,40 @@ class YouTubeTakeoutTest {
         assertEquals(java.time.Instant.parse("2024-05-01T10:15:30.123Z").toEpochMilli(), h[0].playedAt)
     }
 
+    private val html = "<html><body>" +
+        "<div class=\"content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1\">Watched\u00a0<a href=\"https://music.youtube.com/watch?v=vFX5SHo_6Rs\">Timber</a><br><a href=\"https://www.youtube.com/channel/UC03\">Pitbull - Topic</a><br>Dec 3, 2026, 9:01:41\u202fPM CST<br></div>" +
+        "<div class=\"content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1\">Watched\u00a0<a href=\"https://www.youtube.com/watch?v=zzz\">A cat video</a><br><a href=\"https://www.youtube.com/channel/UC9\">Cats</a><br>Dec 3, 2026, 9:00:00\u202fPM CST<br></div>" +
+        "<div class=\"content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1\">Watched\u00a0<a href=\"https://music.youtube.com/watch?v=gone\">https://music.youtube.com/watch?v=gone</a><br>Nov 24, 2026, 7:08:42\u202fAM CST<br></div>" +
+        "<div class=\"content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1\">Viewed\u00a0<a href=\"https://music.youtube.com/\">YouTube Music</a><br>Nov 24, 2026, 7:00:00\u202fAM CST<br></div>" +
+        "<div class=\"content-cell mdl-cell mdl-cell--6-col mdl-typography--body-1\">Watched\u00a0<a href=\"https://music.youtube.com/watch?v=x\">Tom &amp; Jerry&#39;s</a><br><a href=\"https://www.youtube.com/channel/UC1\">A &amp; B - Topic</a><br>Jan 2, 2026, 12:05:00\u202fAM CST<br></div>" +
+        "</body></html>"
+
+    @Test fun htmlHistoryKeepsOnlyMusicPlaysWithTitleArtistAndTime() {
+        val h = YouTubeTakeout.parseHistoryHtml(html.reader())
+        assertEquals(listOf("Timber", "Tom & Jerry's"), h.map { it.title })
+        assertEquals(listOf("Pitbull", "A & B"), h.map { it.artist })
+        // CST is read as UTC-6: 9:01:41 PM CST is 03:01:41 UTC the next day.
+        assertEquals(java.time.Instant.parse("2026-12-04T03:01:41Z").toEpochMilli(), h[0].playedAt)
+        assertEquals(java.time.Instant.parse("2026-01-02T06:05:00Z").toEpochMilli(), h[1].playedAt)
+    }
+
+    @Test fun htmlHistoryReadsAcrossChunkBoundaries() {
+        val big = html.replace("<body>", "<body>" + "<p>x</p>".repeat(20000))
+        assertEquals(2, YouTubeTakeout.parseHistoryHtml(big.reader()).size)
+        val slow = object : java.io.Reader() { val r = html.reader(); override fun read(c: CharArray, o: Int, l: Int) = r.read(c, o, minOf(l, 37)); override fun close() = r.close() }
+        assertEquals(2, YouTubeTakeout.parseHistoryHtml(slow).size)
+    }
+
+    @Test fun aZipWithHtmlHistoryIsReadAndFlagged() {
+        val bytes = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { z ->
+            z.putNextEntry(ZipEntry("Takeout/YouTube and YouTube Music/history/watch-history.html")); z.write(html.toByteArray()); z.closeEntry()
+        } }.toByteArray()
+        val r = YouTubeTakeout.read(bytes.inputStream(), "takeout.zip")
+        assertEquals(2, r.history.size); assertTrue(r.sawHistoryFile)
+        val none = YouTubeTakeout.read(ByteArrayOutputStream().also { ZipOutputStream(it).use { z -> z.putNextEntry(ZipEntry("Takeout/history/watch-history.html")); z.write("<html></html>".toByteArray()); z.closeEntry() } }.toByteArray().inputStream(), "t.zip")
+        assertTrue(none.history.isEmpty() && none.sawHistoryFile)
+    }
+
     @Test fun libraryCsvHandlesQuotesAndCommas() {
         val l = YouTubeTakeout.parseLibrary(library)
         assertEquals(listOf("Fireflies", "Hello, World"), l.map { it.title })

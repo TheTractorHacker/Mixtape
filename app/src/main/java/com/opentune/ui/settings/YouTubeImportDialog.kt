@@ -59,7 +59,7 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                 runCatching { context.contentResolver.openInputStream(uri)!!.use { YouTubeTakeout.read(it, name) { bytes, note -> reading = Triple(bytes, size, note) } } }
             }
             reading = null
-            read.onSuccess { r -> if (r.isEmpty) error = "No YouTube Music history or library songs found in that file. Use the Takeout .zip with 'YouTube and YouTube Music' selected, history in JSON format." else data = r }
+            read.onSuccess { r -> if (r.isEmpty) error = "No YouTube Music history or library songs found in that file. Use the Takeout .zip with 'YouTube and YouTube Music' selected." else data = r }
                 .onFailure { error = "Couldn't read that file." }
         }
     }
@@ -107,11 +107,13 @@ fun YouTubeImportDialog(onDismiss: () -> Unit) {
                     data != null -> {
                         val d = data!!
                         Text("Found ${d.history.size} plays and ${d.library.size} saved songs.")
+                        if (d.history.isEmpty() && d.sawHistoryFile) Text("The export has a watch history, but no YouTube Music plays were found in it. If your Google account isn't set to English, export again with it set to English, or the plays may not be recognised.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        else if (d.history.isEmpty()) Text("This export has no watch history, so only your saved songs can be imported. In Takeout, tick 'history' under the YouTube options.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(history, { history = it }); Text("Add the plays to my history (Replay, Wrapped, mixes)") }
                         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(favorites, { favorites = it }); Text("Heart my saved songs on Music Assistant") }
                     }
                     else -> {
-                        Text("1. In Google Takeout, export only 'YouTube and YouTube Music', with history in JSON format.\n2. Choose the .zip here.\n\nIt is read on this phone and only matched against your own server: nothing is uploaded. Only songs you also have in Music Assistant are imported.", style = MaterialTheme.typography.bodyMedium)
+                        Text("1. In Google Takeout, export only 'YouTube and YouTube Music', with history included (JSON or HTML both work).\n2. Choose the .zip here.\n\nIt is read on this phone and only matched against your own server: nothing is uploaded. Only songs you also have in Music Assistant are imported.", style = MaterialTheme.typography.bodyMedium)
                         Text("Playlists and likes are better brought over by signing in to YouTube Music inside Music Assistant (its YouTube Music provider); a Takeout holds only video ids for those.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
