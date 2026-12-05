@@ -219,6 +219,9 @@ fun HomeScreen(
         val ask = (top + picked).distinct()
         if (ask.isNotEmpty()) com.opentune.data.metadata.ArtistGenres.learn(ask)
     }
+    val christmas by androidx.compose.runtime.produceState<com.opentune.data.history.DailyMixes.Mix?>(null) {
+        value = runCatching { com.opentune.data.history.ChristmasMix.build() }.getOrNull()
+    }
     // The daylist, turning over with the part of the day: checked every few minutes, rebuilt
     // only when the part changes.
     var daylistPart by remember { mutableStateOf(com.opentune.data.history.Daylist.partAt(System.currentTimeMillis())) }
@@ -433,6 +436,11 @@ fun HomeScreen(
                     com.opentune.data.reco.HomeEngagement.record("daylist")
                     actions.playAll(daylist.songs, 0, false, daylist.title)
                 }
+            }
+            // In the weeks around Christmas: a playlist of the Christmas songs already in the library.
+            val christmasMix = christmas
+            if (christmasMix != null) item(key = "christmas") {
+                MixesShelf(listOf(christmasMix), actions, "The Christmas songs in your library, shuffled for the season", title = "Christmas")
             }
             if ("quick-picks" in on) item(key = "quick-picks") {
                 val historyAction: @Composable () -> Unit = {
