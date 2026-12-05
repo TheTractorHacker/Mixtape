@@ -114,7 +114,8 @@ object Cast {
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "couldn't connect to ${target.name}", e)
-                _messages.tryEmit(com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name))
+                val why = generateSequence<Throwable>(e) { it.cause }.last().let { "${it.javaClass.simpleName}: ${it.message ?: ""}".trim().take(120) }
+                _messages.tryEmit(com.opentune.i18n.Tr.f("Couldn't connect to {0}", target.name) + " ($why)")
                 if (_session.value?.target == target) _session.value = null
                 return@launch
             }
