@@ -66,6 +66,7 @@ class Chromecast(
         // Straight to the device, never through a proxy: it's on the local network.
         val address = InetSocketAddress(host, port)
         val tcp = java.net.Socket(java.net.Proxy.NO_PROXY)
+        CastNet.bind(tcp)
         tcp.connect(address, CONNECT_TIMEOUT_MS)
         val s = if (plain) {
             tcp

@@ -45,7 +45,7 @@ class Dlna(
     val localAddress: InetAddress? by lazy {
         runCatching {
             val uri = URI(transportUrl)
-            DatagramSocket().use { it.connect(InetAddress.getByName(uri.host), if (uri.port > 0) uri.port else 80); it.localAddress }
+            DatagramSocket().use { CastNet.bind(it); it.connect(InetAddress.getByName(uri.host), if (uri.port > 0) uri.port else 80); it.localAddress }
         }.getOrNull()
     }
 

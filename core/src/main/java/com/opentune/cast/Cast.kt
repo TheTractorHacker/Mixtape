@@ -105,6 +105,7 @@ object Cast {
 
     fun connect(context: Context, target: CastTarget) {
         val app = context.applicationContext
+        CastNet.refresh(app)
         disconnect()
         _error.value = null
         _session.value = Session(target, null)
