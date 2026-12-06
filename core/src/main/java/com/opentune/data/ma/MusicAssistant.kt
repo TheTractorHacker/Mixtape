@@ -180,6 +180,7 @@ object MusicAssistant {
             val primary = candidates.first()
             val order = if (second != null && second != primary && idAt(primary) == null) listOf(second, primary)
             else listOf(primary) + listOfNotNull(second?.takeIf { it != primary })
+            val failures = mutableListOf<String>()
             for (base in order) {
                 val other = if (base == primary) second?.takeIf { it != primary } else primary
                 val attempt = runCatching {
@@ -204,8 +205,10 @@ object MusicAssistant {
                     return@runCatching s
                 }
                 last = attempt.exceptionOrNull()
+                failures += "$base: ${last?.message?.substringBefore(" from /")?.take(120)}"
             }
-            throw last ?: IOException("Couldn't reach the server")
+            // With two addresses, say what went wrong with each one.
+            throw if (failures.size > 1) IOException(failures.joinToString("\n")) else last ?: IOException("Couldn't reach the server")
         }
     }
 
