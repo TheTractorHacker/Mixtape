@@ -29,6 +29,9 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
     var address by remember { mutableStateOf(MusicAssistant.server.value?.url.orEmpty()) }
     var alternate by remember { mutableStateOf(MusicAssistant.server.value?.alternate ?: MusicAssistant.savedAlternate().orEmpty()) }
     var token by remember { mutableStateOf("") }
+    // Already connected: leaving the token empty keeps the one saved, so only the addresses need changing.
+    val saved = MusicAssistant.server.value?.token
+    val effectiveToken = token.ifBlank { saved.orEmpty() }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -64,7 +67,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                 )
                 OutlinedTextField(
                     token, { token = it },
-                    label = { Text("Long-lived token") },
+                    label = { Text(if (saved != null) "Long-lived token (leave empty to keep the saved one)" else "Long-lived token") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -82,12 +85,12 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
             SheetButton(
                 text = "Connect",
                 loading = busy,
-                enabled = !busy && address.isNotBlank() && token.isNotBlank(),
+                enabled = !busy && address.isNotBlank() && effectiveToken.isNotBlank(),
                 onClick = {
                     busy = true
                     error = null
                     scope.launch {
-                        MusicAssistant.connect(address, token, alternate)
+                        MusicAssistant.connect(address, effectiveToken, alternate)
                             .onSuccess { onConnected(); onDismiss() }
                             .onFailure { error = it.message ?: "Couldn't connect" }
                         busy = false
