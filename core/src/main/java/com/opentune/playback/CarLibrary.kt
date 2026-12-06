@@ -365,6 +365,12 @@ class CarLibrary(private val context: Context) {
  * a download's own cover file when there is one, the web image otherwise.
  */
 object CarArtwork {
+    /** Set once the playback service is up; until then covers stay as web addresses. */
+    @Volatile var context: Context? = null
+
+    /** The playing song's cover as a content address Android Auto can load, or null (then the plain cover is used). */
+    fun nowPlaying(videoId: String, url: String?): Uri? = context?.let { uriFor(it, videoId, url) }
+
     fun uriFor(context: Context, videoId: String?, url: String?): Uri? {
         val authority = "${context.packageName}.artwork"
         if (videoId != null && Downloads.artFor(videoId) != null) {

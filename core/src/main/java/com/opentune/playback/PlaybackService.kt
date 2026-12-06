@@ -192,6 +192,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         val context: Context = this
+        CarArtwork.context = applicationContext
 
         val songSources = SongSources(context)
         val cached = songSources.cached
@@ -881,7 +882,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
-            LibraryResult.ofItem(car.root(), LibraryParams.Builder().setExtras(car.rootExtras()).build()),
+            LibraryResult.ofItem(car.root().also { Log.d(TAG, "Library root asked for by ${browser.packageName}") }, LibraryParams.Builder().setExtras(car.rootExtras()).build()),
         )
 
         override fun onGetItem(
@@ -901,6 +902,7 @@ class PlaybackService : MediaLibraryService() {
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future {
             try {
+                Log.d(TAG, "Listing $parentId for ${browser.packageName}")
                 LibraryResult.ofItemList(car.children(parentId, browser).page(page, pageSize), params)
             } catch (e: CancellationException) {
                 throw e
@@ -970,6 +972,15 @@ class PlaybackService : MediaLibraryService() {
 
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
+            // Android Auto draws the playing song's cover itself, so it needs to be allowed to read it.
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED)) {
+                val uri = player.currentMediaItem?.mediaMetadata?.artworkUri
+                if (uri?.scheme == "content") {
+                    mediaSession?.connectedControllers?.map { it.packageName }?.filter { it != packageName }?.distinct()?.forEach { pkg ->
+                        runCatching { grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    }
+                }
+            }
             if (events.contains(Player.EVENT_TIMELINE_CHANGED)) {
                 for (i in 0 until player.mediaItemCount) sessionIds += player.getMediaItemAt(i).mediaId
                 // Songs added after the current one started (radio, Play next) get readied too.
