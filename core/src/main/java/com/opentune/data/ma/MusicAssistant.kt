@@ -94,17 +94,23 @@ object MusicAssistant {
         Http.connectClient.newBuilder().connectTimeout(2, java.util.concurrent.TimeUnit.SECONDS).callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
-    private fun answers(base: String, serverId: String?): Boolean = runCatching {
+    /** The server_id [base] reports, or null if it doesn't answer as a Music Assistant server. */
+    private fun idAt(base: String): String? = runCatching {
         probe.newCall(Request.Builder().url("$base/info").build()).execute().use { r ->
-            r.isSuccessful && (serverId == null || json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string() == serverId)
+            if (!r.isSuccessful) null else json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string()
         }
-    }.getOrDefault(false)
+    }.getOrNull()
+
+    /** True only if [base] answers and is the very server [serverId] names; an unknown id never matches. */
+    private fun answers(base: String, serverId: String?): Boolean = serverId != null && idAt(base) == serverId
 
     /** Switches between the two saved addresses to whichever one answers; the one in use is kept if it does. */
     suspend fun reselect() = withContext(Dispatchers.IO) {
         val s = _server.value ?: return@withContext
         val other = s.alternate ?: return@withContext
         if (answers(s.url, s.serverId)) return@withContext
+        // Never trade an encrypted address for a plain one: the token would travel unencrypted.
+        if (s.url.startsWith("https://") && other.startsWith("http://")) return@withContext
         if (answers(other, s.serverId)) {
             _server.compareAndSet(s, s.copy(url = other, alternate = s.url))
             MaPlayback.warmUp()
@@ -168,6 +174,7 @@ object MusicAssistant {
             val candidates = baseUrls(address)
             require(candidates.isNotEmpty()) { "That doesn't look like a server address" }
             var last: Throwable? = null
+            val second = baseUrls(alternate).firstOrNull()
             for (base in candidates) {
                 val attempt = runCatching {
                     val info = rawGet("$base/info")
@@ -175,7 +182,13 @@ object MusicAssistant {
                     if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
                     // The token is only checked after the server proved to be MA.
                     call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
-                    Server(base, clean, obj["server_id"].string(), obj["name"].string(), baseUrls(alternate).firstOrNull()?.takeIf { it != base })
+                    // The second address can't be reached from wherever the phone is right now, but if it answers it
+                    // has to be this same server. It's only used later after /info proves that again.
+                    if (second != null && second != base) {
+                        val other = idAt(second)
+                        if (other != null && other != obj["server_id"].string()) throw IOException("The second address is a different server")
+                    }
+                    Server(base, clean, obj["server_id"].string(), obj["name"].string(), second?.takeIf { it != base })
                 }
                 attempt.onSuccess { s ->
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId); store?.put(K_ALT, s.alternate)
