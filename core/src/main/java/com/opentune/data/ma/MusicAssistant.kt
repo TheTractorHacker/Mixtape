@@ -175,7 +175,12 @@ object MusicAssistant {
             require(candidates.isNotEmpty()) { "That doesn't look like a server address" }
             var last: Throwable? = null
             val second = baseUrls(alternate).firstOrNull()
-            for (base in candidates) {
+            // Away from home the first address may not answer: the second one is then tried first.
+            val primary = candidates.first()
+            val order = if (second != null && second != primary && idAt(primary) == null) listOf(second, primary)
+            else listOf(primary) + listOfNotNull(second?.takeIf { it != primary })
+            for (base in order) {
+                val other = if (base == primary) second?.takeIf { it != primary } else primary
                 val attempt = runCatching {
                     val info = rawGet("$base/info")
                     val obj = json.parseToJsonElement(info).jsonObject
@@ -184,11 +189,11 @@ object MusicAssistant {
                     call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
                     // The second address can't be reached from wherever the phone is right now, but if it answers it
                     // has to be this same server. It's only used later after /info proves that again.
-                    if (second != null && second != base) {
-                        val other = idAt(second)
-                        if (other != null && other != obj["server_id"].string()) throw IOException("The second address is a different server")
+                    if (other != null) {
+                        val otherId = idAt(other)
+                        if (otherId != null && otherId != obj["server_id"].string()) throw IOException("The two addresses are different servers")
                     }
-                    Server(base, clean, obj["server_id"].string(), obj["name"].string(), second?.takeIf { it != base })
+                    Server(base, clean, obj["server_id"].string(), obj["name"].string(), other)
                 }
                 attempt.onSuccess { s ->
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId); store?.put(K_ALT, s.alternate)
