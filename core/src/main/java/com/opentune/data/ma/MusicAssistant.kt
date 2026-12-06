@@ -174,7 +174,8 @@ object MusicAssistant {
             val candidates = baseUrls(address)
             require(candidates.isNotEmpty()) { "That doesn't look like a server address" }
             var last: Throwable? = null
-            val second = baseUrls(alternate).firstOrNull()
+            // Never fall back from an encrypted address to a plain one: the token would travel unencrypted.
+            val second = baseUrls(alternate).firstOrNull()?.takeUnless { candidates.first().startsWith("https://") && it.startsWith("http://") }
             // Away from home the first address may not answer: the second one is then tried first.
             val primary = candidates.first()
             val order = if (second != null && second != primary && idAt(primary) == null) listOf(second, primary)
