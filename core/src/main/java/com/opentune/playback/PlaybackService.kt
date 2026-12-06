@@ -823,6 +823,22 @@ class PlaybackService : MediaLibraryService() {
                 .build()
         }
 
+        /**
+         * Android Auto opens a session's activity on the phone when the cover or app tile is tapped, which the
+         * car blocks ("not available while driving"). It gets one that opens nothing; the phone keeps the real one.
+         */
+        override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+            if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
+                val nothing = PendingIntent.getBroadcast(
+                    this@PlaybackService, 1,
+                    Intent("app.mixtape.NOTHING").setPackage(packageName),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                session.setSessionActivity(controller, nothing)
+                Log.d(TAG, "Android Auto connected (${controller.packageName}); phone screen disabled for it")
+            }
+        }
+
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
