@@ -38,6 +38,8 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     private var header: ByteArray = ByteArray(0)
     private var headerAt = 0
     private var stream: MaPlayer.Stream? = null
+    /** The server player this source streams from: one per open song, see [MaPlayback.acquire]. */
+    private var player: MaPlayer? = null
 
     /** Bytes still owed to reach the length declared at open. */
     private var owed = 0L
@@ -61,7 +63,8 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         headerAt = minOf(position, header.size.toLong()).toInt()
         val pcmFrom = (position - header.size).coerceAtLeast(0) and 3L.inv()
         val startMs = pcmFrom * 1000 / MaPlayback.BYTES_PER_SECOND
-        stream = MaPlayback.play(mediaUri, startMs)
+        val p = player ?: MaPlayback.acquire().also { player = it }
+        try { stream = p.play(mediaUri, startMs) } catch (e: Exception) { giveBack(); throw e }
         this.mediaUri = mediaUri; totalBytes = total; resumes = 0; discard = 0
         owed = total - position
         transferStarted(dataSpec)
@@ -132,7 +135,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         // away what it had already been given of it; nothing is played twice or left out.
         val second = delivered / MaPlayback.BYTES_PER_SECOND
         return try {
-            stream = MaPlayback.play(mediaUri, second * 1000)
+            stream = (player ?: return false).play(mediaUri, second * 1000)
             discard = (delivered - second * MaPlayback.BYTES_PER_SECOND).toInt()
             true
         } catch (e: IOException) { false }
@@ -142,8 +145,11 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
 
     override fun close() {
         if (stream != null) { stream = null; transferEnded() }
+        giveBack()
         uri = null
     }
+
+    private fun giveBack() { player?.let(MaPlayback::release); player = null }
 
     private fun durationOf(songId: String): Long = runBlocking { MusicAssistant.durationMs(songId) }
 

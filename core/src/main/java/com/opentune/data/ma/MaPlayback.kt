@@ -28,10 +28,29 @@ object MaPlayback {
     /** Feeds a cast device: its own player, so casting never cuts off what the phone itself is playing. */
     val cast = MaPlayer("cast", "Mixtape cast")
 
+    /**
+     * Extra listening players. The player preloads the next song while this one plays, and a Music Assistant
+     * player streams one track at a time: opening the next on the same player cut off the one playing (a skip
+     * ahead, a gap, the track restarting). So each open song takes its own player.
+     */
+    private val spare = listOf(MaPlayer("player2", "Mixtape 2"), MaPlayer("player3", "Mixtape 3"))
+    private val busy = HashSet<MaPlayer>()
+
+    /** A player no other song is using; the main one first. If all are busy, the main one is shared. */
+    fun acquire(): MaPlayer = synchronized(busy) {
+        (listOf(main) + spare).firstOrNull { it !in busy }.also { if (it != null) busy.add(it) } ?: main
+    }
+
+    /** Gives [player] back: what it was sending is no longer wanted. */
+    fun release(player: MaPlayer) {
+        synchronized(busy) { busy.remove(player) }
+        player.detach()
+    }
+
     fun play(mediaUri: String, startMs: Long): MaPlayer.Stream = main.play(mediaUri, startMs)
-    fun stop() = main.stop()
-    fun release() { main.release(); downloads.release(); cast.release() }
-    fun warmUp() = main.warmUp()
+    fun stop() { main.stop(); spare.forEach { it.stop() } }
+    fun release() { main.release(); spare.forEach { it.release() }; downloads.release(); cast.release() }
+    fun warmUp() { main.warmUp(); spare.first().warmUp() }
 }
 
 /**
@@ -160,6 +179,9 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         }
         target.awaitStart(START_TIMEOUT_MS)
     }
+
+    /** Lets go of the current stream: audio still arriving for it is dropped. */
+    fun detach() { stream = Stream() }
 
     /** Stops what's playing on the server, e.g. when the app's player is released. */
     fun stop() {
