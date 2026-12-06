@@ -11,6 +11,7 @@ import com.opentune.data.model.Song
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,11 +55,13 @@ object MusicAssistant {
     private const val COVER_PREFIX = "ma://image/"
     private const val TAG = "MusicAssistant"
     private const val K_URL = "url"
+    private const val K_ALT = "url_alt"
     private const val K_TOKEN = "token"
     private const val K_SERVER_ID = "server_id"
     private const val K_CLIENT = "client_id"
 
-    data class Server(val url: String, val token: String, val serverId: String?, val name: String?)
+    /** [url] is the address in use; [alternate] is the other one (e.g. the VPN address when away from home), tried when [url] stops answering. */
+    data class Server(val url: String, val token: String, val serverId: String?, val name: String?, val alternate: String? = null)
 
     private val json = Json { ignoreUnknownKeys = true }
     private var store: SecureStore? = null
@@ -70,7 +73,42 @@ object MusicAssistant {
         store = s
         val url = s.get(K_URL)
         val token = s.get(K_TOKEN)
-        if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null)
+        if (url != null && token != null) _server.value = Server(url, token, s.get(K_SERVER_ID), null, s.get(K_ALT))
+        reselectSoon()
+    }
+
+    /** The saved second address, for the connect dialog. */
+    fun savedAlternate(): String? = store?.get(K_ALT)
+
+    private val reselectScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private var reselectJob: kotlinx.coroutines.Job? = null
+
+    /** Called when the network changes: re-checks which address answers. */
+    fun reselectSoon() {
+        if (_server.value?.alternate == null) return
+        reselectJob?.cancel()
+        reselectJob = reselectScope.launch { kotlinx.coroutines.delay(1000); reselect() }
+    }
+
+    private val probe: okhttp3.OkHttpClient by lazy {
+        Http.connectClient.newBuilder().connectTimeout(2, java.util.concurrent.TimeUnit.SECONDS).callTimeout(3, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    private fun answers(base: String, serverId: String?): Boolean = runCatching {
+        probe.newCall(Request.Builder().url("$base/info").build()).execute().use { r ->
+            r.isSuccessful && (serverId == null || json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string() == serverId)
+        }
+    }.getOrDefault(false)
+
+    /** Switches between the two saved addresses to whichever one answers; the one in use is kept if it does. */
+    suspend fun reselect() = withContext(Dispatchers.IO) {
+        val s = _server.value ?: return@withContext
+        val other = s.alternate ?: return@withContext
+        if (answers(s.url, s.serverId)) return@withContext
+        if (answers(other, s.serverId)) {
+            _server.compareAndSet(s, s.copy(url = other, alternate = s.url))
+            MaPlayback.warmUp()
+        }
     }
 
     /** Run after a server connects (the phone syncs its likes); the desktop app doesn't need it. */
@@ -123,7 +161,7 @@ object MusicAssistant {
      * type `http://` to use a plain-http server (the token then travels unencrypted).
      * The token is only sent to a server whose `/info` identifies as MA.
      */
-    suspend fun connect(address: String, token: String): Result<Server> = withContext(Dispatchers.IO) {
+    suspend fun connect(address: String, token: String, alternate: String = ""): Result<Server> = withContext(Dispatchers.IO) {
         runCatching {
             val clean = token.trim()
             require(clean.isNotEmpty()) { "Paste the long-lived token from Music Assistant" }
@@ -137,10 +175,10 @@ object MusicAssistant {
                     if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
                     // The token is only checked after the server proved to be MA.
                     call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
-                    Server(base, clean, obj["server_id"].string(), obj["name"].string())
+                    Server(base, clean, obj["server_id"].string(), obj["name"].string(), baseUrls(alternate).firstOrNull()?.takeIf { it != base })
                 }
                 attempt.onSuccess { s ->
-                    store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId)
+                    store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId); store?.put(K_ALT, s.alternate)
                     _server.value = s
                     MaPlayback.warmUp()
                     onConnected?.invoke()
@@ -153,7 +191,7 @@ object MusicAssistant {
     }
 
     fun disconnect() {
-        store?.put(K_URL, null); store?.put(K_TOKEN, null); store?.put(K_SERVER_ID, null)
+        store?.put(K_URL, null); store?.put(K_TOKEN, null); store?.put(K_SERVER_ID, null); store?.put(K_ALT, null)
         _server.value = null
     }
 
@@ -398,7 +436,24 @@ object MusicAssistant {
 
     private suspend fun call(command: String, args: JsonObject): JsonElement = withContext(Dispatchers.IO) {
         val s = _server.value ?: throw IOException("No Music Assistant server connected")
-        call(s.url, s.token, command, args)
+        try {
+            call(s.url, s.token, command, args)
+        } catch (e: java.net.ConnectException) {
+            retryOther(s, command, args, e)
+        } catch (e: java.net.SocketTimeoutException) {
+            retryOther(s, command, args, e)
+        } catch (e: java.net.UnknownHostException) {
+            retryOther(s, command, args, e)
+        }
+    }
+
+    /** The address in use didn't answer: try the other one once. */
+    private suspend fun retryOther(s: Server, command: String, args: JsonObject, cause: Exception): JsonElement {
+        if (s.alternate == null) throw cause
+        reselect()
+        val now = _server.value ?: throw cause
+        if (now.url == s.url) throw cause
+        return call(now.url, now.token, command, args)
     }
 
     private fun client(base: String) = if (_server.value?.url == base) Http.client else Http.connectClient

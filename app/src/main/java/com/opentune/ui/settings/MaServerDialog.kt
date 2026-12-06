@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf(MusicAssistant.server.value?.url.orEmpty()) }
+    var alternate by remember { mutableStateOf(MusicAssistant.server.value?.alternate ?: MusicAssistant.savedAlternate().orEmpty()) }
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -47,6 +48,19 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    alternate, { alternate = it },
+                    label = { Text("Second address (optional)") },
+                    placeholder = { Text("http://100.64.0.5:8095") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "For a server you reach differently at home and away, such as a VPN address. Mixtape uses whichever answers and switches by itself.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 OutlinedTextField(
                     token, { token = it },
@@ -73,7 +87,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                     busy = true
                     error = null
                     scope.launch {
-                        MusicAssistant.connect(address, token)
+                        MusicAssistant.connect(address, token, alternate)
                             .onSuccess { onConnected(); onDismiss() }
                             .onFailure { error = it.message ?: "Couldn't connect" }
                         busy = false

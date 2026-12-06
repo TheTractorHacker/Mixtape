@@ -56,6 +56,13 @@ object Core {
         LastFm.init(app)
         Subsonic.init(app)
         com.opentune.data.ma.MusicAssistant.init(app)
+        // At home or away, on a VPN or off: when the network changes, use whichever server address answers.
+        runCatching {
+            app.getSystemService(android.net.ConnectivityManager::class.java)?.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) { com.opentune.data.ma.MusicAssistant.reselectSoon() }
+                override fun onCapabilitiesChanged(network: android.net.Network, c: android.net.NetworkCapabilities) { com.opentune.data.ma.MusicAssistant.reselectSoon() }
+            })
+        }
         Subsonic.otherCover = com.opentune.data.ma.MusicAssistant::isCoverRef
         Subsonic.otherResolve = com.opentune.data.ma.MusicAssistant::resolveCover
         Subsonic.otherHost = com.opentune.data.ma.MusicAssistant::host
