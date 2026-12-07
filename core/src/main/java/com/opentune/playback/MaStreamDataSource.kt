@@ -108,7 +108,8 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
         while (true) {
             val s = stream ?: return -1
             val n = try { s.read(buffer, offset, length, READ_TIMEOUT_MS) } catch (e: IOException) {
-                if (!resume()) throw e
+                // Replaced by another song: asking for this one back would cut that one off in turn.
+                if (e is MaPlayer.Superseded || !resume()) throw e
                 continue
             }
             if (n < 0) {

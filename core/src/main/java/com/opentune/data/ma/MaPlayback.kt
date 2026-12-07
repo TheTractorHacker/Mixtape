@@ -62,6 +62,9 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
     private val TAG = "MaPlayer.$role"
     private val BYTES_PER_SECOND = MaPlayback.BYTES_PER_SECOND
 
+    /** Thrown to a reader whose song was replaced by another on the same player. */
+    class Superseded : IOException("Another song took over the Music Assistant player")
+
     /** The audio of the track being played, in arrival order. */
     class Stream {
         private val lock = Object()
@@ -72,6 +75,8 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         @Volatile var ended = false
         @Volatile var restarting = false
         @Volatile var failure: String? = null
+        /** Another song took this player: the server no longer sends this one, and it must not ask for it back. */
+        @Volatile var superseded = false
 
         fun add(pcm: ByteArray) = synchronized(lock) { chunks.addLast(pcm); lock.notifyAll() }
 
@@ -83,6 +88,7 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         fun read(buffer: ByteArray, offset: Int, length: Int, timeoutMs: Long): Int = synchronized(lock) {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (true) {
+                if (superseded) throw Superseded()
                 failure?.let { throw IOException(it) }
                 val cur = current
                 if (cur != null && at < cur.size) {
@@ -157,6 +163,9 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
     fun play(mediaUri: String, startMs: Long): Stream {
         val id = ensureReady()
         val next = Stream()
+        val previous = stream
+        // Whoever was reading the song this replaces finds out, instead of asking for it straight back.
+        if (previous.started && !previous.ended) { previous.superseded = true; previous.signal(); Log.d(TAG, "song replaced while still playing") }
         stream = next
         runBlocking {
             MusicAssistant.command("player_queues/play_media", buildJsonObject {
@@ -210,6 +219,7 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
 
     override fun onStreamEnd() {
         val s = stream
+        Log.d(TAG, "stream ended (started=${s.started}, restarting=${s.restarting})")
         if (!s.restarting) { s.ended = true }
         s.signal()
     }
