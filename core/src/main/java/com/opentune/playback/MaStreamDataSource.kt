@@ -33,7 +33,7 @@ fun maSongIdOf(uri: Uri): String? =
  * new position, and the server restarts the stream from there.
  */
 @OptIn(UnstableApi::class)
-class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
+class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDataSource(/* isNetwork = */ true) {
     private var uri: Uri? = null
     private var header: ByteArray = ByteArray(0)
     private var headerAt = 0
@@ -46,12 +46,16 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     private var mediaUri = ""
     private var totalBytes = 0L
     private var resumes = 0
+    /** Whether what was read was patched (restarted, padded, replaced): such a copy mustn't be kept to replay. */
+    private var damaged = false
+    private var songId = ""
     /** Bytes of the restarted stream to throw away: it restarts on a whole sample, the player may have stopped between two. */
     private var discard = 0
 
     override fun open(dataSpec: DataSpec): Long {
         val songId = maSongIdOf(dataSpec.uri) ?: throw IOException("Not a Music Assistant track")
         uri = dataSpec.uri
+        this.songId = songId
         transferInitializing(dataSpec)
         val mediaUri = MusicAssistant.uriOf(songId)
         val durationMs = durationOf(songId)
@@ -89,6 +93,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
                 val pad = minOf(length.toLong(), owed).toInt()
                 java.util.Arrays.fill(buffer, offset, offset + pad, 0)
                 owed -= pad
+                damaged = true
                 bytesTransferred(pad)
                 return pad
             }
@@ -109,7 +114,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
             val s = stream ?: return -1
             val n = try { s.read(buffer, offset, length, READ_TIMEOUT_MS) } catch (e: IOException) {
                 // Replaced by another song: asking for this one back would cut that one off in turn.
-                if (e is MaPlayer.Superseded || !resume()) throw e
+                if (e is MaPlayer.Superseded || !resume()) { damaged = true; throw e }
                 continue
             }
             if (n < 0) {
@@ -131,6 +136,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     private fun resume(): Boolean {
         if (resumes >= MAX_RESUMES) return false
         resumes++
+        damaged = true
         val delivered = (totalBytes - owed - header.size).coerceAtLeast(0)
         // The server restarts on a whole second, so start at the second the player had reached and throw
         // away what it had already been given of it; nothing is played twice or left out.
@@ -147,6 +153,7 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
     override fun close() {
         if (stream != null) { stream = null; transferEnded() }
         giveBack()
+        if (damaged && songId.isNotEmpty()) { damaged = false; onDamaged(songId) }
         uri = null
     }
 
@@ -156,8 +163,8 @@ class MaStreamDataSource : BaseDataSource(/* isNetwork = */ true) {
 
     private fun wavHeader(dataBytes: Long): ByteArray = wavHeaderFor(dataBytes)
 
-    class Factory : androidx.media3.datasource.DataSource.Factory {
-        override fun createDataSource() = MaStreamDataSource()
+    class Factory(private val onDamaged: (String) -> Unit = {}) : androidx.media3.datasource.DataSource.Factory {
+        override fun createDataSource() = MaStreamDataSource(onDamaged)
     }
 
     private companion object {

@@ -57,9 +57,30 @@ internal class SongSources(context: Context) {
     // again, restarting it or seeking back inside what has played comes from the phone, offline too.
     private val maCached: CacheDataSource.Factory = CacheDataSource.Factory()
         .setCache(AudioCache.get(context))
-        .setUpstreamDataSourceFactory(MaStreamDataSource.Factory())
+        .setUpstreamDataSourceFactory(MaStreamDataSource.Factory { id -> forget(id) })
         .setCacheKeyFactory { spec -> maSongIdOf(spec.uri) ?: spec.uri.toString() }
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    private val appContext = context.applicationContext
+
+    /** Drops a song's kept audio a moment later (once its cache write has let go): it was patched while it played. */
+    private fun forget(songId: String) {
+        Thread({ Thread.sleep(2_000); runCatching { AudioCache.remove(appContext, songId) } }, "ma-forget").apply { isDaemon = true }.start()
+    }
+
+    init {
+        // Earlier versions could keep a song that had been cut off and restarted: heard again on every replay.
+        val prefs = appContext.getSharedPreferences("ma_cache", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("purged_1_1_24", false)) {
+            Thread({
+                runCatching {
+                    val c = AudioCache.get(appContext)
+                    c.keys.filter { it.startsWith(com.opentune.data.ma.MusicAssistant.PREFIX) }.forEach { runCatching { c.removeResource(it) } }
+                }
+                prefs.edit().putBoolean("purged_1_1_24", true).apply()
+            }, "ma-purge").apply { isDaemon = true }.start()
+        }
+    }
 
     val routing: DataSource.Factory = SchemeRoutingDataSource.Factory(streams = cached, local = direct, ma = maCached)
 }
