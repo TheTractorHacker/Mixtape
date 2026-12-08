@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.await
 
 /**
@@ -227,6 +229,14 @@ class PlayerConnection(private val context: Context) {
         connectionWatch = scope.launch {
             // A mix starting or ending changes the song shown.
             launch { MixState.showing.collect { if (controller === newController) refresh(newController) } }
+            // While a speaker is being controlled, the song shown follows the one it is playing.
+            launch {
+                com.opentune.data.ma.MaRemote.now.map { it?.song?.videoId }.distinctUntilChanged().collect { id ->
+                    if (id == null || controller !== newController || newController.playWhenReady) return@collect
+                    val at = (0 until newController.mediaItemCount).firstOrNull { newController.getMediaItemAt(it).mediaId == id }
+                    if (at != null && at != newController.currentMediaItemIndex) newController.seekTo(at, 0L)
+                }
+            }
             while (controller === newController) {
                 refreshLoading(newController)
                 kotlinx.coroutines.delay(LOADING_TICK_MS)
@@ -534,7 +544,15 @@ class PlayerConnection(private val context: Context) {
         controller.addMediaItem(at, song.copy(queueTier = QueueTier.USER).toMediaItem())
     }
 
+    /** While a speaker is being controlled, transport buttons act on the speaker. True if [command] took the press. */
+    private fun onSpeaker(command: suspend () -> Unit): Boolean {
+        if (com.opentune.data.ma.MaRemote.now.value == null) return false
+        scope.launch(Dispatchers.IO) { runCatching { command() } }
+        return true
+    }
+
     fun togglePlayPause() {
+        if (onSpeaker { com.opentune.data.ma.MaRemote.playPause() }) return
         val controller = controller ?: return
         if (controller.playWhenReady && (controller.playerError == null || !AppSettings.isOnline())) {
             controller.pause()
@@ -546,12 +564,15 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun play() {
+        if (com.opentune.data.ma.MaRemote.now.value?.playing == false && onSpeaker { com.opentune.data.ma.MaRemote.playPause() }) return
+        if (com.opentune.data.ma.MaRemote.now.value != null) return
         val controller = controller ?: return
         if (controller.playbackState == Player.STATE_IDLE) controller.prepare()
         controller.play()
     }
 
     fun pause() {
+        if (com.opentune.data.ma.MaRemote.now.value?.playing == true && onSpeaker { com.opentune.data.ma.MaRemote.playPause() }) return
         controller?.pause()
     }
 
@@ -578,6 +599,7 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun skipNext() {
+        if (onSpeaker { com.opentune.data.ma.MaRemote.next() }) return
         val controller = controller ?: return
         // Mixing: the song shown is the one coming in, so next is the one after it.
         MixState.showing.value?.let { controller.seekTo(it.index, 0); controller.seekToNext(); return }
@@ -586,6 +608,7 @@ class PlayerConnection(private val context: Context) {
 
     /** Restarts the current track, or goes back one if it has only just begun. */
     fun skipPrevious() {
+        if (onSpeaker { com.opentune.data.ma.MaRemote.previous() }) return
         val controller = controller ?: return
         MixState.showing.value?.let { controller.seekTo(it.index, 0); return }
         controller.seekToPrevious()
@@ -627,6 +650,7 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun seekTo(positionMs: Long) {
+        if (onSpeaker { com.opentune.data.ma.MaRemote.seek(positionMs) }) return
         val controller = controller ?: return
         // Mixing: a seek is in the song shown, the one coming in.
         MixState.showing.value?.let { controller.seekTo(it.index, positionMs.coerceAtLeast(0L)); return }
