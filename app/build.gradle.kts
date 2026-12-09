@@ -14,8 +14,8 @@ android {
         applicationId = "app.mixtape"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10130
-        versionName = "1.1.30"
+        versionCode = 10131
+        versionName = "1.1.31"
         // This version's store changelog, shown as What's new when a release
         // goes out before the app's own notes for it are written.
         val changelog = rootProject.file("fastlane/metadata/android/en-US/changelogs/$versionCode.txt")
