@@ -1613,28 +1613,32 @@ fun NerdStatsLine(format: AudioFormatInfo?) {
 fun VolumeBar(modifier: Modifier = Modifier) {
     val session by com.opentune.cast.Cast.session.collectAsState()
     val receiver = session?.receiver
+    val speaker = com.opentune.data.ma.MaRemote.now.collectAsState().value?.target
     // Cancel gestures and pending UI work when the output changes.
-    androidx.compose.runtime.key(receiver) { OutputVolumeBar(receiver, modifier) }
+    androidx.compose.runtime.key(receiver, speaker) { OutputVolumeBar(receiver, modifier, speakerControlled = receiver == null && speaker != null) }
 }
 
 @Composable
-internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Modifier) {
+internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Modifier, speakerControlled: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val am = remember { context.getSystemService(AudioManager::class.java) }
     val max = remember { am?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1 }
-    val remoteVolume = receiver?.status?.collectAsState()?.value?.volume
+    val speakerVolume = if (speakerControlled) com.opentune.data.ma.MaRemote.now.collectAsState().value?.volume?.let { it / 100f } else null
+    // A cast receiver or a Music Assistant speaker: its volume is changed over the network, when the finger lifts.
+    val remote = receiver != null || speakerControlled
+    val remoteVolume = receiver?.status?.collectAsState()?.value?.volume ?: speakerVolume
     var volume by remember { mutableFloatStateOf(
-        if (receiver != null) remoteVolume ?: 0f else (am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0).toFloat() / max
+        if (remote) remoteVolume ?: 0f else (am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0).toFloat() / max
     ) }
     var dragging by remember { mutableStateOf(false) }
     var pending by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val commands = remember { kotlinx.coroutines.sync.Mutex() }
     LaunchedEffect(remoteVolume, dragging, pending) {
-        if (receiver != null && !dragging && pending == 0) remoteVolume?.let { volume = it.coerceIn(0f, 1f) }
+        if (remote && !dragging && pending == 0) remoteVolume?.let { volume = it.coerceIn(0f, 1f) }
     }
     LaunchedEffect(am) {
-        if (receiver != null) return@LaunchedEffect
+        if (remote) return@LaunchedEffect
         while (true) {
             if (!dragging) volume = (am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0).toFloat() / max
             delay(400)
@@ -1642,7 +1646,20 @@ internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Mo
     }
     fun commit() {
         val level = volume
-        if (receiver == null) {
+        if (speakerControlled) {
+            pending++
+            scope.launch {
+                try {
+                    commands.withLock { com.opentune.data.ma.MaRemote.setVolume((level * 100).roundToInt()) }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    com.opentune.data.Pills.info(com.opentune.i18n.Tr.t("Couldn't change the speaker's volume"), context)
+                } finally {
+                    pending--
+                }
+            }
+        } else if (receiver == null) {
             am?.setStreamVolume(AudioManager.STREAM_MUSIC, (level * max).roundToInt(), 0)
         } else {
             pending++
@@ -1665,7 +1682,7 @@ internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Mo
     }
     var focused by remember { mutableStateOf(false) }
     val focusInk = MaterialTheme.colorScheme.primary
-    val step = if (receiver != null) 0.05f else 1f / max
+    val step = if (remote) 0.05f else 1f / max
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.AutoMirrored.Rounded.VolumeDown, "Volume down", tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp).clickable { adjust(-step) })
@@ -1674,7 +1691,7 @@ internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Mo
         fun preview(x: Float, width: Int) {
             if (width <= 0) return
             volume = (x / width).coerceIn(0f, 1f)
-            if (receiver == null) commit()
+            if (!remote) commit()
         }
         Canvas(
             Modifier
@@ -1693,7 +1710,7 @@ internal fun OutputVolumeBar(receiver: com.opentune.cast.Receiver?, modifier: Mo
                 }
                 .focusable()
                 .semantics {
-                    contentDescription = receiver?.let { com.opentune.i18n.Tr.f("{0} volume", it.name) } ?: com.opentune.i18n.Tr.t("Media volume")
+                    contentDescription = receiver?.let { com.opentune.i18n.Tr.f("{0} volume", it.name) } ?: if (speakerControlled) com.opentune.i18n.Tr.t("Speaker volume") else com.opentune.i18n.Tr.t("Media volume")
                     progressBarRangeInfo = ProgressBarRangeInfo(volume, 0f..1f)
                     setProgress { volume = it.coerceIn(0f, 1f); commit(); true }
                 }

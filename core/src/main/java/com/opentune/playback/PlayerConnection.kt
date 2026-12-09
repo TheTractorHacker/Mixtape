@@ -274,7 +274,7 @@ class PlayerConnection(private val context: Context) {
         val duration = (if (mixing != null) mixing.durationMs().takeIf { it > 0 } else player.duration.takeIf { it > 0 })
             ?: _durationOf.value.takeIf { id != null && it.first == id }?.second
             ?: 0L
-        _durationMs.value = duration
+        _durationMs.value = com.opentune.data.ma.MaRemote.now.value?.durationMs?.takeIf { it > 0 } ?: duration
         _durationOf.value = id to duration
         // Buffering on the way, with playback meant to go on (a quality switch
         // loading its stream, a stall), still counts as playing: the button
@@ -665,7 +665,7 @@ class PlayerConnection(private val context: Context) {
         controller.seekTo(positionMs)
     }
 
-    fun currentPositionMs(): Long = com.opentune.data.ma.MaRemote.now.value?.elapsedMs ?: MixState.showing.value?.positionMs?.invoke() ?: controller?.currentPosition ?: 0L
+    fun currentPositionMs(): Long = com.opentune.data.ma.MaRemote.positionNow() ?: MixState.showing.value?.positionMs?.invoke() ?: controller?.currentPosition ?: 0L
 
     /**
      * Plays at [rate] times the Remix speed, pitch unchanged. Listening

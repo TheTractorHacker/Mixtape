@@ -31,7 +31,9 @@ import kotlinx.serialization.json.put
  */
 object MaRemote {
     private const val TAG = "MaRemote"
-    private const val POLL_MS = 1_200L
+    private const val POLL_MS = 900L
+    /** After a button, the screen keeps what it showed for this long, so a slow answer doesn't flip it back. */
+    private const val HOLD_MS = 1_500L
 
     data class Now(
         val target: String,
@@ -55,10 +57,29 @@ object MaRemote {
     private val _now = MutableStateFlow<Now?>(null)
     val now: StateFlow<Now?> = _now.asStateFlow()
 
+    // The position runs on this phone's clock between answers (the server's clock may differ by seconds).
+    @Volatile private var anchorMs = 0L
+    @Volatile private var anchorAt = 0L
+    @Volatile private var holdUntil = 0L
+
+    /** Where the speaker is in the song, right now. */
+    fun positionNow(): Long? {
+        val n = _now.value ?: return null
+        val moved = if (n.playing) (System.nanoTime() - anchorAt) / 1_000_000 else 0L
+        val at = anchorMs + moved
+        return if (n.durationMs > 0) at.coerceIn(0L, n.durationMs) else at.coerceAtLeast(0L)
+    }
+
+    private fun anchor(ms: Long) { anchorMs = ms; anchorAt = System.nanoTime() }
+
+    /** Nudges the volume by [delta] percent: the phone's volume keys while a speaker is controlled. */
+    suspend fun nudgeVolume(delta: Int) { setVolume((_now.value?.volume ?: 0) + delta) }
+
     /** Starts controlling [leaderId] (shown as [name]). */
     fun start(leaderId: String, name: String) {
         job?.cancel()
         _now.value = Now(leaderId, name, "idle", null, "", "", 0, 0, null, 0, 0)
+        anchor(0); holdUntil = 0
         job = scope.launch {
             while (isActive) {
                 runCatching { refresh(leaderId, name) }.onFailure { Log.w(TAG, "refresh failed: ${it.message}") }
@@ -80,37 +101,63 @@ object MaRemote {
         val track = item?.get("media_item") as? JsonObject
         val song = track?.let { runCatching { MusicAssistant.song(it) }.getOrNull() }
         val state = q["state"].str() ?: "idle"
-        val updated = q["elapsed_time_last_updated"].dbl() ?: 0.0
-        var elapsed = ((q["elapsed_time"].dbl() ?: 0.0) * 1000).toLong()
-        // Between answers the position keeps running, as the server's own clock says.
-        if (state == "playing" && updated > 0) elapsed += ((System.currentTimeMillis() / 1000.0 - updated).coerceIn(0.0, 5.0) * 1000).toLong()
+        // The server counts the second it last updated; half a second on is nearer the truth.
+        val reported = ((q["elapsed_time"].dbl() ?: 0.0) * 1000).toLong() + if (state == "playing") 500 else 0
+        val before = _now.value
+        val held = System.currentTimeMillis() < holdUntil && before != null
+        val shown = if (held) before!!.state else state
+        // Our own running position stands unless the server is clearly elsewhere (a seek, a new song).
+        if (!held) {
+            val sameSong = before?.song?.videoId == song?.videoId
+            val predicted = positionNow() ?: 0L
+            if (!sameSong || state != "playing" || kotlin.math.abs(reported - predicted) > 1_500) anchor(reported)
+        }
         val title = song?.title ?: item?.get("name").str().orEmpty()
         val duration = ((item?.get("duration").dbl() ?: 0.0) * 1000).toLong()
         val members = (player?.get("group_members") as? JsonArray)?.mapNotNull { it.str() }.orEmpty().filter { it != id }
         _now.value = Now(
-            target = id, name = name, state = state, song = song, title = title, artist = song?.artist.orEmpty(),
-            durationMs = duration, elapsedMs = elapsed.coerceAtMost(duration.takeIf { it > 0 } ?: Long.MAX_VALUE),
+            target = id, name = name, state = shown, song = song, title = title, artist = song?.artist.orEmpty(),
+            durationMs = duration, elapsedMs = anchorMs.coerceAtMost(duration.takeIf { it > 0 } ?: Long.MAX_VALUE),
             volume = (player?.get("group_volume") ?: player?.get("volume_level")).dbl()?.toInt(),
             index = q["current_index"].dbl()?.toInt() ?: 0, total = q["items"].dbl()?.toInt() ?: 0, others = members,
         )
     }
 
-    suspend fun playPause() = queueCommand("player_queues/play_pause")
-    suspend fun next() = queueCommand("player_queues/next")
-    suspend fun previous() = queueCommand("player_queues/previous")
+    suspend fun playPause() {
+        val n = _now.value ?: return
+        // The button answers at once; the server confirms a moment later.
+        anchor(positionNow() ?: 0L)
+        holdUntil = System.currentTimeMillis() + HOLD_MS
+        _now.value = n.copy(state = if (n.playing) "paused" else "playing")
+        queueCommand("player_queues/play_pause")
+    }
+
+    suspend fun next() { goTo("player_queues/next", +1) }
+    suspend fun previous() { goTo("player_queues/previous", -1) }
+
+    private suspend fun goTo(command: String, step: Int) {
+        val n = _now.value ?: return
+        anchor(0)
+        holdUntil = System.currentTimeMillis() + HOLD_MS
+        _now.value = n.copy(index = (n.index + step).coerceAtLeast(0), elapsedMs = 0)
+        queueCommand(command)
+    }
 
     suspend fun seek(positionMs: Long) {
         val id = _now.value?.target ?: return
+        anchor(positionMs)
+        holdUntil = System.currentTimeMillis() + HOLD_MS
+        _now.value = _now.value?.copy(elapsedMs = positionMs)
         MusicAssistant.command("player_queues/seek", buildJsonObject { put("queue_id", id); put("position", positionMs / 1000) })
-        refresh(id, _now.value?.name ?: id)
+        settle(id)
     }
 
     /** Volume 0..100 for the speaker, or for its whole group when it leads one. */
     suspend fun setVolume(level: Int) {
         val now = _now.value ?: return
         val command = if (now.others.isNotEmpty()) "players/cmd/group_volume" else "players/cmd/volume_set"
-        MusicAssistant.command(command, buildJsonObject { put("player_id", now.target); put("volume_level", level.coerceIn(0, 100)) })
         _now.value = now.copy(volume = level.coerceIn(0, 100))
+        MusicAssistant.command(command, buildJsonObject { put("player_id", now.target); put("volume_level", level.coerceIn(0, 100)) })
     }
 
     /** The speaker's queue as songs, with where it is and how far in, to carry on playing on the phone. */
@@ -133,7 +180,16 @@ object MaRemote {
     private suspend fun queueCommand(command: String) {
         val now = _now.value ?: return
         MusicAssistant.command(command, buildJsonObject { put("queue_id", now.target) })
-        refresh(now.target, now.name)
+        settle(now.target)
+    }
+
+    /** Asks again shortly after a command, so the screen catches up with the server without waiting for the next poll. */
+    private suspend fun settle(id: String) {
+        for (wait in longArrayOf(250, 600)) {
+            delay(wait)
+            if (_now.value?.target != id) return
+            runCatching { refresh(id, _now.value?.name ?: id) }
+        }
     }
 
     private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull

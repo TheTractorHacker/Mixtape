@@ -36,6 +36,18 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(com.opentune.ui.theme.AppLanguages.wrap(newBase))
     }
 
+    /** While a speaker is controlled, the phone's volume keys change the speaker's volume. */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if ((keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) &&
+            com.opentune.data.ma.MaRemote.now.value != null
+        ) {
+            val delta = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) 5 else -5
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.opentune.data.ma.MaRemote.nudgeVolume(delta) } }
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onStop() {
         super.onStop()
         com.opentune.ui.components.GlassPerformance.unwatch(this)
