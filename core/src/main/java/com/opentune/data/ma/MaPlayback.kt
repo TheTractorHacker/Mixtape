@@ -173,8 +173,27 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
             })
         }
         next.awaitStart(START_TIMEOUT_MS)
-        if (startMs > 500) seek(next, startMs)
+        if (startMs > 500) { seek(next, startMs); if (startMs > 10_000) verifySeek(id, next, startMs) }
         return next
+    }
+
+    /**
+     * Reopening a song partway in must continue from there. If the server took the seek but is really back near
+     * the start (a seek it ignored, or applied before the song had started), the audio would restart from the
+     * beginning while the timer reads on: so it asks where the server is, and seeks again if it isn't there.
+     */
+    private fun verifySeek(id: String, target: Stream, startMs: Long) {
+        repeat(3) { attempt ->
+            Thread.sleep(900)
+            val at = runCatching {
+                val q = runBlocking { MusicAssistant.command("player_queues/get", buildJsonObject { put("queue_id", id) }) } as? kotlinx.serialization.json.JsonObject
+                ((q?.get("elapsed_time") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.times(1000))?.toLong()
+            }.getOrNull() ?: return
+            Log.d(TAG, "seek check ${attempt + 1}: wanted ${startMs}ms, the server is at ${at}ms")
+            if (at >= startMs / 2) return
+            Log.w(TAG, "the server restarted the song near its start, not at ${startMs}ms: seeking again")
+            seek(target, startMs)
+        }
     }
 
     /** Restarts the stream at [positionMs]: the audio so far is dropped, the stream the server sends next replaces it. */
