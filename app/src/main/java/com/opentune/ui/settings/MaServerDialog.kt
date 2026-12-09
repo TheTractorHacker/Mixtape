@@ -94,7 +94,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "Your password is only sent to the server above, once, to get a token; it isn't kept. Signing in with Home Assistant isn't supported here yet: make a join code in Music Assistant instead.",
+                            "Your password is only sent to the first address above, once, to get a token; it isn't kept. Use the address that works from where you are now. Over http:// it travels unencrypted. Signing in with Home Assistant isn't supported here yet: make a join code in Music Assistant instead.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

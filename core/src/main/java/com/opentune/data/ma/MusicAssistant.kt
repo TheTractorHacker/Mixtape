@@ -216,14 +216,14 @@ object MusicAssistant {
     suspend fun signIn(address: String, username: String, password: String, alternate: String = ""): Result<Server> =
         obtainToken(address, alternate, "That user name or password wasn't accepted") { base ->
             require(username.isNotBlank() && password.isNotEmpty()) { "Enter your Music Assistant user name and password" }
-            call(base, "", "auth/login", buildJsonObject { put("username", username.trim()); put("password", password); put("provider_id", "builtin"); put("device_name", "Mixtape") })
+            call(base, "", "auth/login", buildJsonObject { put("username", username.trim()); put("password", password); put("provider_id", "builtin"); put("device_name", "Mixtape") }, strict = true)
         }
 
     /** Signs in with a one-time join code made in Music Assistant. */
     suspend fun signInWithCode(address: String, code: String, alternate: String = ""): Result<Server> =
         obtainToken(address, alternate, "That code wasn't accepted") { base ->
             require(code.isNotBlank()) { "Enter the join code" }
-            call(base, "", "auth/join_code/exchange", buildJsonObject { put("code", code.trim()) })
+            call(base, "", "auth/join_code/exchange", buildJsonObject { put("code", code.trim()) }, strict = true)
         }
 
     /**
@@ -234,8 +234,9 @@ object MusicAssistant {
     private suspend fun obtainToken(address: String, alternate: String, refused: String, login: (String) -> JsonElement): Result<Server> = withContext(Dispatchers.IO) {
         runCatching {
             val primary = baseUrls(address).firstOrNull() ?: throw IOException("That doesn't look like a server address")
-            val second = baseUrls(alternate).firstOrNull()?.takeUnless { primary.startsWith("https://") && it.startsWith("http://") }
-            val order = if (second != null && second != primary && idAt(primary) == null) listOf(second, primary) else listOfNotNull(primary, second?.takeIf { it != primary })
+            // A password or code goes to the address typed in the first box and nowhere else: there is no saved
+            // server to prove a second address is the same one. (The token it yields is then checked against both.)
+            val order = listOf(primary)
             val failures = mutableListOf<String>()
             var last: Throwable? = null
             for (base in order) {
@@ -246,13 +247,13 @@ object MusicAssistant {
                     if (result["success"].bool() == false) throw IOException(result["error"].string()?.takeIf { it.isNotBlank() } ?: refused)
                     val access = result["access_token"].string() ?: throw IOException(refused)
                     // A login token renews itself while used; a long-lived one lasts a year whatever happens.
-                    runCatching { call(base, access, "auth/token/create", buildJsonObject { put("name", "Mixtape") }).string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: access
+                    runCatching { call(base, access, "auth/token/create", buildJsonObject { put("name", "Mixtape") }, strict = true).string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: access
                 }
                 attempt.onSuccess { token -> return@runCatching connect(address, token, alternate).getOrThrow() }
                 last = attempt.exceptionOrNull()
                 failures += "$base: ${last?.message?.substringBefore(" from /")?.take(120)}"
             }
-            throw if (failures.size > 1) IOException(failures.joinToString("\n")) else last ?: IOException("Couldn't reach the server")
+            throw last ?: IOException("Couldn't reach the server")
         }
     }
 
@@ -524,11 +525,15 @@ object MusicAssistant {
 
     private fun client(base: String) = if (_server.value?.url == base) Http.client else Http.connectClient
 
-    private fun call(base: String, token: String, command: String, args: JsonObject): JsonElement {
+    /** For sign-in: a redirect (to plain http, say) would carry the password along, so none is followed. */
+    private val signInClient by lazy { Http.connectClient.newBuilder().followRedirects(false).followSslRedirects(false).build() }
+
+    private fun call(base: String, token: String, command: String, args: JsonObject, strict: Boolean = false): JsonElement {
         val body = buildJsonObject { put("command", command); put("args", args) }.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url("$base/api").apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }.post(body).build()
-        client(base).newCall(request).execute().use { r ->
+        (if (strict) signInClient else client(base)).newCall(request).execute().use { r ->
             val text = r.body?.string().orEmpty()
+            if (r.isRedirect) throw IOException("The server redirected the request, which isn't followed when signing in")
             if (r.code == 401 || r.code == 403) throw IOException("Music Assistant refused the token")
             if (!r.isSuccessful) throw IOException("Music Assistant answered ${r.code}")
             return if (text.isBlank()) JsonNull else json.parseToJsonElement(text)
