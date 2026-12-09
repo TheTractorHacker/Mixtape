@@ -839,6 +839,25 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        /**
+         * While a speaker is being controlled, the notification, lock screen, headset and car buttons
+         * act on the speaker, not on the phone's own (paused) player.
+         */
+        override fun onPlayerCommandRequest(session: MediaSession, controller: MediaSession.ControllerInfo, playerCommand: Int): Int {
+            val remote = com.opentune.data.ma.MaRemote
+            if (remote.now.value == null) return SessionResult.RESULT_SUCCESS
+            val act: (suspend () -> Unit)? = when (playerCommand) {
+                Player.COMMAND_PLAY_PAUSE -> suspend { remote.playPause() }
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> suspend { remote.next() }
+                Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> suspend { remote.previous() }
+                else -> null
+            }
+            if (act == null) return SessionResult.RESULT_SUCCESS
+            // The app's own player screen sends these to the speaker itself; what reaches here is a button elsewhere.
+            scope.launch(Dispatchers.IO) { runCatching { act() } }
+            return SessionResult.RESULT_INFO_SKIPPED
+        }
+
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,

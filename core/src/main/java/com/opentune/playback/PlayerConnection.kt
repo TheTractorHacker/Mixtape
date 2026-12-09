@@ -229,6 +229,10 @@ class PlayerConnection(private val context: Context) {
         connectionWatch = scope.launch {
             // A mix starting or ending changes the song shown.
             launch { MixState.showing.collect { if (controller === newController) refresh(newController) } }
+            // And the play button shows whether the speaker is playing.
+            launch {
+                com.opentune.data.ma.MaRemote.now.map { it?.playing }.distinctUntilChanged().collect { if (controller === newController) refresh(newController) }
+            }
             // While a speaker is being controlled, the song shown follows the one it is playing.
             launch {
                 com.opentune.data.ma.MaRemote.now.map { it?.song?.videoId }.distinctUntilChanged().collect { id ->
@@ -275,8 +279,9 @@ class PlayerConnection(private val context: Context) {
         // Buffering on the way, with playback meant to go on (a quality switch
         // loading its stream, a stall), still counts as playing: the button
         // flipped to play and back for that moment at every upgrade.
-        _isPlaying.value = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)
-        _isSounding.value = player.isPlaying
+        _isPlaying.value = com.opentune.data.ma.MaRemote.now.value?.playing
+            ?: (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING))
+        _isSounding.value = com.opentune.data.ma.MaRemote.now.value?.playing ?: player.isPlaying
         // A quality switch rebuffers the main player while the song plays on (another player
         // sounding it, or a moment's silence between streams): no spinner on the button for that.
         refreshLoading(player)
@@ -291,6 +296,8 @@ class PlayerConnection(private val context: Context) {
      * by hand, which come next. The service fills in radio after them.
      */
     fun play(song: Song, source: String? = null) {
+        // Playing something on the phone ends controlling a speaker.
+        com.opentune.data.ma.MaRemote.stop()
         val controller = controller ?: return
         _error.value = null
         _source.value = source
@@ -330,6 +337,7 @@ class PlayerConnection(private val context: Context) {
     ) {
         val controller = controller ?: return
         if (songs.isEmpty()) return
+        com.opentune.data.ma.MaRemote.stop()
         _error.value = null
         _source.value = source
         endSmartShuffle()
@@ -657,7 +665,7 @@ class PlayerConnection(private val context: Context) {
         controller.seekTo(positionMs)
     }
 
-    fun currentPositionMs(): Long = MixState.showing.value?.positionMs?.invoke() ?: controller?.currentPosition ?: 0L
+    fun currentPositionMs(): Long = com.opentune.data.ma.MaRemote.now.value?.elapsedMs ?: MixState.showing.value?.positionMs?.invoke() ?: controller?.currentPosition ?: 0L
 
     /**
      * Plays at [rate] times the Remix speed, pitch unchanged. Listening
