@@ -232,7 +232,7 @@ class PlayerConnection(private val context: Context) {
             launch { MixState.showing.collect { if (controller === newController) refresh(newController) } }
             // And the play button shows whether the speaker is playing.
             launch {
-                com.opentune.data.ma.MaRemote.now.map { it?.playing }.distinctUntilChanged().collect { if (controller === newController) refresh(newController) }
+                com.opentune.data.ma.MaRemote.now.map { it?.playing to it?.song?.videoId }.distinctUntilChanged().collect { if (controller === newController) refresh(newController) }
             }
             // While a speaker is being controlled, the song shown follows the one it is playing.
             launch {
@@ -262,7 +262,8 @@ class PlayerConnection(private val context: Context) {
         // A mix under way shows the song coming in, from the moment it starts.
         val mixing = MixState.showing.value?.takeIf { it.index in 0 until player.mediaItemCount }
         _currentIndex.value = mixing?.index ?: player.currentMediaItemIndex
-        _currentSong.value = (mixing?.item ?: player.currentMediaItem)?.toSong()
+        // While a speaker is controlled, the song shown is the one it is playing.
+        _currentSong.value = com.opentune.data.ma.MaRemote.now.value?.song ?: (mixing?.item ?: player.currentMediaItem)?.toSong()
         _upNext.value = player.upcomingPlayOrder().drop(1).let { up -> if (mixing != null) up.dropWhile { it != mixing.index }.drop(1) else up }
         _hasNext.value = player.hasNextMediaItem()
         _shuffleEnabled.value = player.shuffleModeEnabled
@@ -571,9 +572,15 @@ class PlayerConnection(private val context: Context) {
             val sent = withContext(Dispatchers.IO) { runCatching { com.opentune.data.ma.MaSpeakers.playOn(listOf(now.target), list, from, positionMs) } }
             if (sent.isFailure) { _error.value = sent.exceptionOrNull()?.message ?: "Couldn't play on the speaker"; return@launch }
             _error.value = null
-            kotlinx.coroutines.delay(900)
+            // Wait until the speaker has really switched to the first song sent, then copy its queue.
+            val first = list.drop(from).firstOrNull { com.opentune.data.ma.MusicAssistant.isMa(it.videoId) }?.videoId
             val queue = withContext(Dispatchers.IO) {
-                runCatching { com.opentune.data.ma.MaRemote.refreshNow(); com.opentune.data.ma.MaRemote.queueForPhone() }.getOrNull()
+                for (i in 0 until 14) {
+                    kotlinx.coroutines.delay(500)
+                    runCatching { com.opentune.data.ma.MaRemote.refreshNow() }
+                    if (com.opentune.data.ma.MaRemote.now.value?.song?.videoId == first) break
+                }
+                runCatching { com.opentune.data.ma.MaRemote.queueForPhone() }.getOrNull()
             }
             val c = controller
             if (queue != null && c != null && !c.playWhenReady) c.setMediaItems(queue.first.map { it.toMediaItem() }, queue.second, queue.third)
