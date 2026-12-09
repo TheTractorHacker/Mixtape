@@ -240,6 +240,15 @@ class PlayerConnection(private val context: Context) {
                     if (id == null || controller !== newController || newController.playWhenReady) return@collect
                     val at = (0 until newController.mediaItemCount).firstOrNull { newController.getMediaItemAt(it).mediaId == id }
                     if (at != null && at != newController.currentMediaItemIndex) newController.seekTo(at, 0L)
+                    // A song the phone's queue doesn't have (the speaker moved on by itself, or something was sent from elsewhere):
+                    // the phone's queue is copied from the speaker's, so the list and the song shown agree.
+                    if (at == null) {
+                        val queue = withContext(Dispatchers.IO) { runCatching { com.opentune.data.ma.MaRemote.queueForPhone() }.getOrNull() }
+                        if (queue != null && controller === newController && !newController.playWhenReady) {
+                            newController.setMediaItems(queue.first.map { it.toMediaItem() }, queue.second, queue.third)
+                        }
+                    }
+                    refresh(newController)
                 }
             }
             while (controller === newController) {
@@ -261,10 +270,14 @@ class PlayerConnection(private val context: Context) {
         _queue.value = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).toSong() }
         // A mix under way shows the song coming in, from the moment it starts.
         val mixing = MixState.showing.value?.takeIf { it.index in 0 until player.mediaItemCount }
-        _currentIndex.value = mixing?.index ?: player.currentMediaItemIndex
+        // While a speaker is controlled, the queue marks the song it is playing (the phone's own index is idle).
+        val remoteId = com.opentune.data.ma.MaRemote.now.value?.song?.videoId
+        val remoteAt = remoteId?.let { id -> (0 until player.mediaItemCount).firstOrNull { player.getMediaItemAt(it).mediaId == id } }
+        _currentIndex.value = remoteAt ?: mixing?.index ?: player.currentMediaItemIndex
         // While a speaker is controlled, the song shown is the one it is playing.
         _currentSong.value = com.opentune.data.ma.MaRemote.now.value?.song ?: (mixing?.item ?: player.currentMediaItem)?.toSong()
-        _upNext.value = player.upcomingPlayOrder().drop(1).let { up -> if (mixing != null) up.dropWhile { it != mixing.index }.drop(1) else up }
+        _upNext.value = if (remoteAt != null) ((remoteAt + 1) until player.mediaItemCount).toList()
+            else player.upcomingPlayOrder().drop(1).let { up -> if (mixing != null) up.dropWhile { it != mixing.index }.drop(1) else up }
         _hasNext.value = player.hasNextMediaItem()
         _shuffleEnabled.value = player.shuffleModeEnabled
         publishShuffle(player)
