@@ -75,6 +75,17 @@ object MaRemote {
     /** Nudges the volume by [delta] percent: the phone's volume keys while a speaker is controlled. */
     suspend fun nudgeVolume(delta: Int) { setVolume((_now.value?.volume ?: 0) + delta) }
 
+    /** Reads the speaker's state now, rather than at the next poll. */
+    suspend fun refreshNow() { val n = _now.value ?: return; refresh(n.target, n.name) }
+
+    /** Adds [song] to the speaker's queue: after the current one, or at the end. */
+    suspend fun enqueue(song: Song, next: Boolean) {
+        val n = _now.value ?: return
+        MusicAssistant.command("player_queues/play_media", buildJsonObject {
+            put("queue_id", n.target); put("media", MusicAssistant.uriOf(song.videoId)); put("option", if (next) "next" else "add")
+        })
+    }
+
     /** Starts controlling [leaderId] (shown as [name]). */
     fun start(leaderId: String, name: String) {
         job?.cancel()

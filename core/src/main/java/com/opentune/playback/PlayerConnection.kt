@@ -16,6 +16,7 @@ import com.opentune.data.settings.AppSettings
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
@@ -296,8 +297,8 @@ class PlayerConnection(private val context: Context) {
      * by hand, which come next. The service fills in radio after them.
      */
     fun play(song: Song, source: String? = null) {
-        // Playing something on the phone ends controlling a speaker.
-        com.opentune.data.ma.MaRemote.stop()
+        // While a speaker is controlled, what you play goes to the speaker, as casting does.
+        if (sendToSpeaker(listOf(song), 0, 0L, false)) return
         val controller = controller ?: return
         _error.value = null
         _source.value = source
@@ -337,7 +338,7 @@ class PlayerConnection(private val context: Context) {
     ) {
         val controller = controller ?: return
         if (songs.isEmpty()) return
-        com.opentune.data.ma.MaRemote.stop()
+        if (sendToSpeaker(songs, startIndex, startPositionMs, shuffle)) return
         _error.value = null
         _source.value = source
         endSmartShuffle()
@@ -546,10 +547,38 @@ class PlayerConnection(private val context: Context) {
     fun addToQueue(song: Song) = queueByHand(song, next = false)
 
     private fun queueByHand(song: Song, next: Boolean) {
+        if (com.opentune.data.ma.MaRemote.now.value != null && com.opentune.data.ma.MusicAssistant.isMa(song.videoId)) {
+            scope.launch(Dispatchers.IO) { runCatching { com.opentune.data.ma.MaRemote.enqueue(song, next) } }
+            return
+        }
         val controller = controller ?: return
         if (controller.mediaItemCount == 0) return play(song)
         val at = QueueTimeline.userInsertIndex(tiers(controller), controller.currentMediaItemIndex, next)
         controller.addMediaItem(at, song.copy(queueTier = QueueTier.USER).toMediaItem())
+    }
+
+    /**
+     * While a speaker is controlled, what is played goes to it and the speaker stays attached, as when casting.
+     * The phone's own (idle) queue is then set to the speaker's, so the screen shows the same songs.
+     * Songs that aren't Music Assistant's can't be sent: control ends and they play on the phone. True if sent.
+     */
+    private fun sendToSpeaker(songs: List<Song>, start: Int, positionMs: Long, shuffle: Boolean): Boolean {
+        val now = com.opentune.data.ma.MaRemote.now.value ?: return false
+        if (songs.none { com.opentune.data.ma.MusicAssistant.isMa(it.videoId) }) { com.opentune.data.ma.MaRemote.stop(); return false }
+        val list = if (shuffle) songs.shuffled() else songs
+        val from = if (shuffle) 0 else start
+        scope.launch {
+            val sent = withContext(Dispatchers.IO) { runCatching { com.opentune.data.ma.MaSpeakers.playOn(listOf(now.target), list, from, positionMs) } }
+            if (sent.isFailure) { _error.value = sent.exceptionOrNull()?.message ?: "Couldn't play on the speaker"; return@launch }
+            _error.value = null
+            kotlinx.coroutines.delay(900)
+            val queue = withContext(Dispatchers.IO) {
+                runCatching { com.opentune.data.ma.MaRemote.refreshNow(); com.opentune.data.ma.MaRemote.queueForPhone() }.getOrNull()
+            }
+            val c = controller
+            if (queue != null && c != null && !c.playWhenReady) c.setMediaItems(queue.first.map { it.toMediaItem() }, queue.second, queue.third)
+        }
+        return true
     }
 
     /** While a speaker is being controlled, transport buttons act on the speaker. True if [command] took the press. */
