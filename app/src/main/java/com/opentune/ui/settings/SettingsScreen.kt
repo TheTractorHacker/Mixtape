@@ -467,6 +467,7 @@ private fun settingsSections(
     var lastFmDialog by remember { mutableStateOf(false) }
     var serverDialog by remember { mutableStateOf(false) }
     var maDialog by remember { mutableStateOf(false) }
+    var tuneDialog by remember { mutableStateOf(false) }
     var ytImport by remember { mutableStateOf(false) }
     val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     var listenBrainzDialog by remember { mutableStateOf(false) }
@@ -571,6 +572,7 @@ private fun settingsSections(
     if (lastFmDialog) LastFmDialog(onDismiss = { lastFmDialog = false })
     if (serverDialog) ServerDialog(onDismiss = { serverDialog = false })
     if (maDialog) MaServerDialog(onDismiss = { maDialog = false })
+    if (tuneDialog) TuneChatDialog(onDismiss = { tuneDialog = false })
     if (ytImport) YouTubeImportDialog(onDismiss = { ytImport = false })
     if (listenBrainzDialog) ListenBrainzDialog(onDismiss = { listenBrainzDialog = false })
     if (sponsorBlockDialog) SponsorBlockDialog(onDismiss = { sponsorBlockDialog = false })
@@ -1508,6 +1510,9 @@ private fun settingsSections(
         Section(
             "Your music server",
             listOfNotNull(
+                Entry("Tune your music", "recommendations tune taste jarvis chat discover new music algorithm adventurous genres artists avoid") {
+                    NavRow("Tune your music", { tuneDialog = true }, summary = "Chat about what you like, so what plays on after your queue brings in new music you'll want", icon = Icons.Rounded.AutoAwesome)
+                },
                 Entry("Import from YouTube Music", "youtube music import takeout history library likes migrate personalize") {
                     NavRow("Import from YouTube Music", { ytImport = true }, summary = "Bring your listening history and saved songs over from a Google Takeout file, matched against your Music Assistant library", icon = Icons.Rounded.Upload)
                 },

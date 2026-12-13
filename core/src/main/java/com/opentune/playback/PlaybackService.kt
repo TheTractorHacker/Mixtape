@@ -2604,7 +2604,7 @@ class PlaybackService : MediaLibraryService() {
                         answer = try {
                             kotlinx.coroutines.withTimeoutOrNull(RADIO_REQUEST_MS) {
                                 if (Subsonic.isSubsonic(song.videoId)) Subsonic.randomSongs(RADIO_FROM_SERVER)
-                                else if (com.opentune.data.ma.MusicAssistant.isMa(song.videoId)) com.opentune.data.ma.MusicAssistant.randomTracks(RADIO_FROM_SERVER)
+                                else if (com.opentune.data.ma.MusicAssistant.isMa(song.videoId)) com.opentune.data.ma.MaDiscover.radio(song, RADIO_FROM_SERVER)
                                 else Recommendations.after(song, engine).songs
                             }.orEmpty()
                         } catch (e: CancellationException) {
