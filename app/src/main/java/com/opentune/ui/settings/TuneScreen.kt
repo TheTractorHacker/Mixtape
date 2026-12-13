@@ -8,6 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +31,7 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,13 +58,12 @@ import com.opentune.data.ma.MusicAssistant
 import com.opentune.data.reco.DiscoveryTaste
 import com.opentune.data.reco.TunePicks
 import com.opentune.ui.components.Artwork
-import com.opentune.ui.components.SheetButton
 import com.opentune.ui.theme.Text
 import kotlinx.coroutines.delay
 
 /**
- * Tune your music, like YouTube Music's artist picker: tap the artists you like (or switch to Avoid and tap the
- * ones you don't), pick genres, and say how much new music to mix in. Every tap is saved at once.
+ * Tune your music, like YouTube Music's artist picker: a big grid of artists up front, tap the ones you like,
+ * a bar at the bottom shows how many you've picked. Genres and the new-music dial sit under the grid.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,78 +81,88 @@ fun TuneScreen(onDismiss: () -> Unit) {
         found = runCatching { TunePicks.search(query.trim()) }.getOrDefault(emptyList())
     }
     val shown = found ?: suggestions?.let { TunePicks.withChosen(it, profile.loved + profile.avoid) }
+    val picked = profile.loved.size
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            LazyVerticalGrid(
-                GridCells.Fixed(3),
-                Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 96.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
-                        Text("Tune your music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                        SheetButton("Done", onClick = onDismiss, closes = true)
+                        Box(Modifier.weight(1f))
+                        FilterChip(avoiding, { avoiding = !avoiding }, label = { Text(if (avoiding) "Keeping away" else "Keep away") })
                     }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("How much new music?", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val current = TunePicks.adventureLabel(profile.adventure)
-                            TunePicks.ADVENTURE.forEach { (label, percent) ->
-                                FilterChip(current == label, { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } }, label = { Text(label) })
-                            }
-                        }
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Pick your genres", style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            TunePicks.GENRES.forEach { g ->
-                                val on = profile.genres.any { it.equals(g, true) }
-                                FilterChip(on, { DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) } }, label = { Text(g) })
-                            }
-                        }
-                    }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Pick artists", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(!avoiding, { avoiding = false }, label = { Text("I like") })
-                            FilterChip(avoiding, { avoiding = true }, label = { Text("Keep away") })
-                        }
+                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            if (avoiding) "Tap artists you never want to hear." else "Tap the artists you like. The more you pick, the better it gets.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (avoiding) "Tap artists you never want" else "Choose artists you like",
+                            style = MaterialTheme.typography.headlineMedium,
                         )
-                        OutlinedTextField(
-                            query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search for an artist") },
+                        Text(
+                            if (avoiding) "They won't come up in your mixes or radio." else "Pick a few and your mixes will lean toward them, with new music mixed in.",
+                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                if (shown == null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Text("Finding artists…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                } else if (shown.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(if (query.isBlank()) "No artists found. Is Music Assistant connected?" else "No artists match that.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    items(shown, key = { it.name.lowercase() }) { pick ->
-                        val liked = profile.loved.any { it.equals(pick.name, true) }
-                        val avoided = profile.avoid.any { it.equals(pick.name, true) }
-                        ArtistBubble(pick, liked, avoided) {
-                            DiscoveryTaste.update { p ->
-                                if (avoiding) p.copy(avoid = TunePicks.toggle(p.avoid, pick.name), loved = p.loved.filterNot { it.equals(pick.name, true) }, tuned = true)
-                                else p.copy(loved = TunePicks.toggle(p.loved, pick.name), avoid = p.avoid.filterNot { it.equals(pick.name, true) }, tuned = true)
+                    OutlinedTextField(
+                        query, { query = it }, singleLine = true, shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        placeholder = { Text("Search for an artist") },
+                    )
+                    LazyVerticalGrid(
+                        GridCells.Fixed(3),
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        if (shown == null) {
+                            item(span = { GridItemSpan(maxLineSpan) }) { Text("Finding artists…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        } else if (shown.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(if (query.isBlank()) "No artists found. Is Music Assistant connected?" else "No artists match that.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else {
+                            items(shown, key = { it.name.lowercase() }) { pick ->
+                                val liked = profile.loved.any { it.equals(pick.name, true) }
+                                val avoided = profile.avoid.any { it.equals(pick.name, true) }
+                                ArtistBubble(pick, liked, avoided) {
+                                    DiscoveryTaste.update { p ->
+                                        if (avoiding) p.copy(avoid = TunePicks.toggle(p.avoid, pick.name), loved = p.loved.filterNot { it.equals(pick.name, true) }, tuned = true)
+                                        else p.copy(loved = TunePicks.toggle(p.loved, pick.name), avoid = p.avoid.filterNot { it.equals(pick.name, true) }, tuned = true)
+                                    }
+                                }
                             }
                         }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Genres", style = MaterialTheme.typography.titleMedium)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TunePicks.GENRES.forEach { g ->
+                                        val on = profile.genres.any { it.equals(g, true) }
+                                        FilterChip(on, { DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) } }, label = { Text(g) })
+                                    }
+                                }
+                            }
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("How much new music?", style = MaterialTheme.typography.titleMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val current = TunePicks.adventureLabel(profile.adventure)
+                                    TunePicks.ADVENTURE.forEach { (label, percent) ->
+                                        FilterChip(current == label, { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } }, label = { Text(label) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+                        .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+                ) {
+                    Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text(if (picked == 0) "Done" else "Done · $picked picked")
                     }
                 }
             }
@@ -155,21 +172,24 @@ fun TuneScreen(onDismiss: () -> Unit) {
 
 @Composable
 private fun ArtistBubble(pick: TunePicks.Pick, liked: Boolean, avoided: Boolean, onClick: () -> Unit) {
-    val ring = when { liked -> MaterialTheme.colorScheme.primary; avoided -> MaterialTheme.colorScheme.error; else -> Color.Transparent }
-    Column(Modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth(0.9f).aspectRatio(1f), contentAlignment = Alignment.Center) {
+    val scale by animateFloatAsState(if (liked || avoided) 0.94f else 1f, label = "pick")
+    val tint = when { liked -> MaterialTheme.colorScheme.primary; avoided -> MaterialTheme.colorScheme.error; else -> Color.Transparent }
+    Column(
+        Modifier.scale(scale).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
             Artwork(
-                MusicAssistant.resolveCover(pick.image, 256),
-                Modifier.fillMaxSize().padding(4.dp).border(BorderStroke(3.dp, ring), CircleShape).padding(4.dp).clip(CircleShape),
+                MusicAssistant.resolveCover(pick.image, 320),
+                Modifier.fillMaxSize().clip(CircleShape).then(if (liked || avoided) Modifier.border(BorderStroke(3.dp, tint), CircleShape) else Modifier),
                 shape = CircleShape, placeholder = Icons.Rounded.Person,
             )
             if (liked || avoided) {
-                Surface(shape = CircleShape, color = ring, modifier = Modifier.align(Alignment.BottomEnd).size(26.dp)) {
-                    Icon(if (liked) Icons.Rounded.Check else Icons.Rounded.Block, null, tint = Color.White, modifier = Modifier.padding(4.dp))
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(tint.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                    Icon(if (liked) Icons.Rounded.Check else Icons.Rounded.Block, null, tint = Color.White, modifier = Modifier.size(40.dp))
                 }
             }
         }
-        Text(pick.name, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(pick.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
-
