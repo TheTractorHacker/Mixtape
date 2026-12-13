@@ -36,6 +36,10 @@ data class PlayRecord(
     val artistId: String? = null,
     /** A listen made elsewhere on the account (YouTube Music, another app), brought in from its history. */
     val fromAccount: Boolean = false,
+    /** Made while listening history was paused: never sent to the server. */
+    val held: Boolean = false,
+    /** The Music Assistant server this play was made against, so it is only ever sent to that one. */
+    val server: String? = null,
 ) {
     fun toSong() = Song(videoId, title, artist, thumbnailUrl, durationText, albumName = albumName, isExplicit = explicit, artistId = artistId)
 }
@@ -104,9 +108,9 @@ object History {
     fun flush() { saved?.flushIfDirty { json.encodeToString(serializer, _records.value) } }
 
     /** Records a listen and returns its key for [updateListened]. */
-    fun record(song: Song, listenedMs: Long): Long {
+    fun record(song: Song, listenedMs: Long, held: Boolean = false, server: String? = null): Long {
         val now = System.currentTimeMillis()
-        val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId)
+        val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId, held = held, server = server)
         _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
         return now
     }

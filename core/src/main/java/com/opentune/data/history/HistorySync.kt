@@ -27,6 +27,12 @@ object HistorySync {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val running = Mutex()
     private var firstDone = false
+    private var lastKey: String? = null
+
+    /** Which server this is, for keeping a play with the server it was made against. */
+    fun serverKey(): String? = MusicAssistant.server.value?.let { it.serverId ?: it.url }
+
+    private fun paused() = com.opentune.data.settings.AppSettings.playback.value.pauseListeningHistory
     private const val PAGE = 200
     /** The first read in a run brings in everything the server has, up to what History keeps; later ones just the newest. */
     private const val FIRST_ROWS = 10_000
@@ -40,9 +46,12 @@ object HistorySync {
      * and only a play it doesn't have is reported (a downloaded or cached song, or one it didn't see).
      */
     fun reportListen(song: Song, startedAt: Long, heardMs: Long, durationMs: Long?) {
-        if (!MusicAssistant.isMa(song.videoId) || MusicAssistant.server.value == null) return
+        if (!MusicAssistant.isMa(song.videoId) || MusicAssistant.server.value == null || paused()) return
+        val key = serverKey()
         scope.launch {
             delay(2_500)
+            // Paused or switched to another server during the wait: nothing is sent.
+            if (paused() || serverKey() != key) return@launch
             val recent = MusicAssistant.playHistory(limit = 30, afterMs = startedAt - 60_000)
             if (recent == null) return@launch // no history on this server: nothing to report to
             if (recent.any { it.id == song.videoId && it.playedAt >= startedAt - 60_000 }) return@launch
@@ -62,6 +71,8 @@ object HistorySync {
     }
 
     private suspend fun run() {
+        val key = serverKey() ?: return
+        if (key != lastKey) { lastKey = key; firstDone = false }
         val want = if (firstDone) LATER_ROWS else FIRST_ROWS
         val rows = ArrayList<MusicAssistant.ServerPlay>()
         var offset = 0
@@ -94,16 +105,16 @@ object HistorySync {
         }
         val added = History.mergeServer(records)
         if (added > 0) Log.d(TAG, "Read $added plays from the server")
-        sendMissing(rows)
+        if (!paused() && serverKey() == key) sendMissing(rows, key)
     }
 
     /** Recent plays made here with no matching play on the server (made offline): sent with the time they happened. */
-    private suspend fun sendMissing(rows: List<MusicAssistant.ServerPlay>) {
+    private suspend fun sendMissing(rows: List<MusicAssistant.ServerPlay>, key: String) {
         val now = System.currentTimeMillis()
         val byId = rows.groupBy { it.id }
         val oldest = rows.minOfOrNull { it.playedAt } ?: return
         val missing = History.records.value.filter { r ->
-            MusicAssistant.isMa(r.videoId) && r.playedAt in (maxOf(oldest, now - RESEND_DAYS * 86_400_000L))..(now - SETTLE_MS) &&
+            MusicAssistant.isMa(r.videoId) && !r.held && r.server == key && r.playedAt in (maxOf(oldest, now - RESEND_DAYS * 86_400_000L))..(now - SETTLE_MS) &&
                 byId[r.videoId]?.any { kotlin.math.abs(it.playedAt - r.playedAt) < History.NEAR_MS } != true
         }
         if (missing.isEmpty()) return
