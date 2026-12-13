@@ -1253,7 +1253,13 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        listenRecord?.let { History.updateListened(it, heard) }
+        listenRecord?.let { started ->
+            History.updateListened(started, heard)
+            val counted = listenSong
+            if (counted != null && !AppSettings.playback.value.pauseListeningHistory) {
+                com.opentune.data.history.HistorySync.reportListen(counted, listenStartedAt, heard, listenDuration)
+            }
+        }
         listenRecord = null
         val session = youtubeListen
         val duration = listenDuration

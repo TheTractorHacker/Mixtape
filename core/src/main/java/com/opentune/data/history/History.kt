@@ -168,6 +168,28 @@ object History {
         return fresh.size
     }
 
+    /**
+     * Adds plays read from the server's history. A play already here (same song, within a quarter of an hour of
+     * a local one: this device reported it, so the two clocks differ a little) isn't added twice. Returns how many were added.
+     */
+    fun mergeServer(plays: List<PlayRecord>): Int {
+        if (plays.isEmpty()) return 0
+        val byId = _records.value.groupBy { it.videoId }
+        val taken = HashMap<String, MutableList<Long>>()
+        val fresh = plays.filter { p ->
+            val near = { at: Long -> kotlin.math.abs(at - p.playedAt) < NEAR_MS }
+            val dup = byId[p.videoId]?.any { near(it.playedAt) } == true || taken[p.videoId]?.any(near) == true
+            if (!dup) taken.getOrPut(p.videoId) { mutableListOf() } += p.playedAt
+            !dup
+        }
+        if (fresh.isEmpty()) return 0
+        _records.value = (_records.value + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        return fresh.size
+    }
+
+    /** How close two plays of one song are to count as the same play reported by two clocks. */
+    const val NEAR_MS = 15 * 60_000L
+
     fun updateListened(playedAt: Long, listenedMs: Long) {
         _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
     }

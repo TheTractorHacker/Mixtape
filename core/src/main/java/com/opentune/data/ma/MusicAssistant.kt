@@ -454,9 +454,65 @@ object MusicAssistant {
         val u = parseUri(songId) ?: return
         runCatching {
             call("music/mark_played", buildJsonObject {
-                put("media_item", mapping(u)); put("fully_played", fullyPlayed); put("seconds_played", seconds)
+                put("media_item", mapping(u)); put("fully_played", fullyPlayed); put("seconds_played", seconds); put("user_initiated", true)
             })
         }.onFailure { Log.w(TAG, "mark_played failed", it) }
+    }
+
+    /** One row of the server's play history: a track, when it was played (ms) and how much of it was heard. */
+    data class ServerPlay(val id: String, val title: String, val artist: String, val playedAt: Long, val seconds: Int, val fullyPlayed: Boolean)
+
+    /**
+     * The signed-in user's plays, newest first, from the server's dated play history (the patched `music/play_history`),
+     * or null when the server has no such command or can't be reached. Rows for albums and artists are left out.
+     */
+    suspend fun playHistory(limit: Int = 200, offset: Int = 0, afterMs: Long? = null): List<ServerPlay>? = runCatching {
+        call("music/play_history", buildJsonObject {
+            put("media_type", "track"); put("limit", limit); put("offset", offset)
+            afterMs?.let { put("after", it / 1000) }
+        }).list().mapNotNull(::playOf)
+    }.onFailure { Log.w(TAG, "play_history failed", it) }.getOrNull()
+
+    internal fun playOf(e: JsonElement): ServerPlay? {
+        val o = e.obj()
+        if (o["media_type"].string().let { it != null && it != "track" }) return null
+        val uri = o["uri"].string()
+            ?: run { val p = o["provider"].string(); val id = o["item_id"].string(); if (p == null || id == null) return null else "$p://track/$id" }
+        val title = o["name"].string()?.takeIf { it.isNotBlank() } ?: return null
+        val artists = o["artists"].list().mapNotNull { it.string() ?: it.obj()["name"].string() }
+        val ts = o["timestamp"].double() ?: return null
+        return ServerPlay(
+            PREFIX + uri, title, artists.joinToString(", "), (ts * 1000).toLong(),
+            o["seconds_played"].double()?.toInt() ?: 0,
+            o["fully_played"].let { it.bool() ?: (it.double() ?: 0.0) != 0.0 },
+        )
+    }
+
+    /** The song for a Music Assistant track id, with its cover and length, or null. */
+    suspend fun songFor(songId: String): Song? = runCatching {
+        val u = parseUri(songId) ?: return null
+        song(call("music/tracks/get_track", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }))
+    }.getOrNull()
+
+    /**
+     * Sends dated plays to the server's play history: (song id, played at in ms, seconds heard). The server skips ones
+     * it already has, so sending the same plays again is safe. Returns (added, skipped), or null if the server can't.
+     */
+    suspend fun importPlayEvents(events: List<Triple<String, Long, Int>>): Pair<Int, Int>? {
+        var added = 0; var skipped = 0
+        for (batch in events.chunked(500)) {
+            val r = runCatching {
+                call("music/import_play_events", buildJsonObject {
+                    put("events", JsonArray(batch.mapNotNull { (id, at, secs) ->
+                        val u = parseUri(id) ?: return@mapNotNull null
+                        buildJsonObject { put("uri", u.toString()); put("played_at", at / 1000); put("seconds_played", secs) }
+                    }))
+                }).obj()
+            }.onFailure { Log.w(TAG, "import_play_events failed", it) }.getOrNull() ?: return null
+            added += r["imported"].double()?.toInt() ?: 0
+            skipped += r["skipped"].double()?.toInt() ?: 0
+        }
+        return added to skipped
     }
 
     /** The synced (LRC) or plain lyrics MA holds for a track, or null. */

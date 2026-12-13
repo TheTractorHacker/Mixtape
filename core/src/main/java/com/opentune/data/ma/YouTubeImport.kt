@@ -62,6 +62,12 @@ object YouTubeImport {
             )
         }
         val added = History.addImported(records)
+        // The server keeps the dated plays too, so they follow you to every device. It skips any it already has.
+        if (records.isNotEmpty()) {
+            onProgress(Progress(done, ordered.size, matched, "Sending ${records.size} plays to your Music Assistant history", recent.toList()))
+            MusicAssistant.importPlayEvents(records.map { Triple(it.videoId, it.playedAt, (it.listenedMs / 1000).toInt()) })
+            com.opentune.data.history.HistorySync.sync()
+        }
         var hearts = 0
         val toHeart = wantedLibrary.map { found[key(it.title, it.artist)] }.filterNotNull().distinctBy { it.videoId }
         toHeart.forEachIndexed { i, s ->
