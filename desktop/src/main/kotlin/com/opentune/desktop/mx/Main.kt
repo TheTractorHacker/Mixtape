@@ -25,6 +25,9 @@ internal val player by lazy { playerFactory() }
 fun main(args: Array<String>) {
     if ("--self-check" in args) return selfCheck()
     MusicAssistant.init(appContext)
+    // The tuning chat's answers, and what the new-music radio keeps out of its picks.
+    com.opentune.data.reco.DiscoveryTaste.init(appContext)
+    com.opentune.data.ma.MaDiscover.recentIds = { player.state.value.queue.takeLast(40).map { it.videoId }.toHashSet() }
     UiSettings.load()
     // Registers this computer as a player now, so the first song doesn't wait for the server to list it.
     com.opentune.data.ma.MaPlayback.warmUp()

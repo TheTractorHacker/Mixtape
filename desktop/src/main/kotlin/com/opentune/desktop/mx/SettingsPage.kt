@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.opentune.data.ma.MusicAssistant
 
-private enum class Tab(val label: String) { LOOK("Look"), PLAYBACK("Playback"), SERVER("Your server"), ABOUT("About") }
+private enum class Tab(val label: String) { LOOK("Look"), PLAYBACK("Playback"), TUNE("Tune"), SERVER("Your server"), ABOUT("About") }
 
 @Composable
 internal fun SettingsPage() {
@@ -56,6 +56,7 @@ internal fun SettingsPage() {
             when (tab) {
                 Tab.LOOK -> Look()
                 Tab.PLAYBACK -> Playback()
+                Tab.TUNE -> TunePage()
                 Tab.SERVER -> Server()
                 Tab.ABOUT -> About()
             }

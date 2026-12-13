@@ -31,6 +31,10 @@ val sharedFromCore = listOf(
     "com/opentune/data/ma/SearchSpell.kt",
     "com/opentune/data/ma/MaPlayback.kt",
     "com/opentune/data/ma/Sendspin.kt",
+    // The tuning chat and the new-music radio it steers.
+    "com/opentune/data/ma/MaDiscover.kt",
+    "com/opentune/data/reco/DiscoveryTaste.kt",
+    "com/opentune/data/reco/TunePicks.kt",
 )
 
 /*

@@ -76,6 +76,9 @@ object Core {
         com.opentune.data.config.HomeDismissals.init(app)
         com.opentune.data.reco.TasteModel.init(app)
         com.opentune.data.reco.DiscoveryTaste.init(app)
+        com.opentune.data.ma.MaDiscover.heardIds = { com.opentune.data.history.History.records.value.map { it.videoId }.toHashSet() }
+        com.opentune.data.ma.MaDiscover.recentIds = { com.opentune.data.history.History.records.value.take(40).map { it.videoId }.toHashSet() }
+        com.opentune.data.ma.MaDiscover.blocked = { s -> LibraryStore.isDisliked(s.videoId) || LibraryStore.hidden.value.hides(s.videoId, s.artist) }
         com.opentune.data.audiobooks.Audiobooks.init(app)
         com.opentune.data.radio.Radio.init(app)
         if (phone) {

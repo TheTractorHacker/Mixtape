@@ -1,8 +1,6 @@
 package com.opentune.data.ma
 
 import com.opentune.data.DebugLog as Log
-import com.opentune.data.history.History
-import com.opentune.data.library.LibraryStore
 import com.opentune.data.model.Song
 import com.opentune.data.reco.DiscoveryTaste
 import kotlinx.coroutines.async
@@ -21,6 +19,14 @@ import kotlinx.serialization.json.put
 object MaDiscover {
     private const val TAG = "MaDiscover"
     private const val ASK_MS = 9_000L
+
+    // What the platform knows about the listener's history and blocked songs; set when the app starts.
+    /** Ids of every song heard before: new music is never one of these. */
+    @Volatile var heardIds: () -> Set<String> = { emptySet() }
+    /** Ids of songs played lately, kept out of the familiar picks. */
+    @Volatile var recentIds: () -> Set<String> = { emptySet() }
+    /** Songs the listener disliked or hid. */
+    @Volatile var blocked: (Song) -> Boolean = { false }
 
     /** [count] songs to carry on with after [seed]: new and familiar mixed as the listener asked. */
     suspend fun radio(seed: Song, count: Int): List<Song> {
@@ -48,18 +54,17 @@ object MaDiscover {
     private fun profileAvoids(song: Song, avoid: List<String>) =
         avoid.any { a -> song.artist.contains(a, ignoreCase = true) || song.title.equals(a, ignoreCase = true) }
 
-    private fun heard(): Set<String> = History.records.value.map { it.videoId }.toHashSet()
+    private fun heard(): Set<String> = heardIds()
 
     private fun usable(song: Song, avoid: List<String>, heard: Set<String>) =
-        MusicAssistant.isMa(song.videoId) && song.videoId !in heard && !LibraryStore.isDisliked(song.videoId) &&
-            !LibraryStore.hidden.value.hides(song.videoId, song.artist) && !profileAvoids(song, avoid)
+        MusicAssistant.isMa(song.videoId) && song.videoId !in heard && !blocked(song) && !profileAvoids(song, avoid)
 
     /** Songs from the library, without what was just played or the listener avoids. */
     private suspend fun familiar(profile: DiscoveryTaste.Profile, count: Int): List<Song> {
-        val recent = History.records.value.take(40).map { it.videoId }.toHashSet()
+        val recent = recentIds()
         val loved = profile.loved.map { it.lowercase() }
         return MusicAssistant.randomTracks(count * 2)
-            .filter { it.videoId !in recent && !LibraryStore.isDisliked(it.videoId) && !profileAvoids(it, profile.avoid) }
+            .filter { it.videoId !in recent && !blocked(it) && !profileAvoids(it, profile.avoid) }
             // The artists they love come up first, the rest in the order the server's shuffle gave.
             .sortedByDescending { s -> if (loved.any { s.artist.contains(it, ignoreCase = true) }) 1 else 0 }
             .take(count)

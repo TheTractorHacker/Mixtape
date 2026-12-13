@@ -183,6 +183,8 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
             if (!current(gen)) return
             out = newSink().also { sink = it }
             _state.value = _state.value.copy(loading = false)
+            // On the last song of the queue: line up what follows while it plays.
+            _state.value.let { st -> if (st.index + 1 >= st.queue.size) prefetchMore(song) }
             val buffer = ByteArray(16 * 1024)
             var lastReport = 0L
             while (current(gen)) {
@@ -230,10 +232,27 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
         }
     }
 
-    /** Appends a shuffled pick from the library that isn't already queued and plays on into it. */
+    /** What to play on into, asked for while the last song plays so it's there when that song ends. */
+    @Volatile private var ahead: Pair<String, List<Song>>? = null
+
+    private fun prefetchMore(song: Song) {
+        if (!keepGoing || ahead?.first == song.videoId) return
+        ahead = song.videoId to emptyList()
+        Thread({
+            val picks = runCatching { runBlocking { com.opentune.data.ma.MaDiscover.radio(song, 30) } }.getOrDefault(emptyList())
+            ahead = song.videoId to picks
+        }, "mixtape-radio").apply { isDaemon = true; start() }
+    }
+
+    /** Appends new music mixed with library songs (as set in Tune your music) that isn't already queued and plays on into it. */
     private fun more(s: State): Boolean {
         val have = s.queue.map { it.videoId }.toSet()
-        val extra = runCatching { runBlocking { MusicAssistant.randomTracks(30) } }.getOrDefault(emptyList()).filter { it.videoId !in have }
+        val seed = s.current
+        val ready = ahead?.takeIf { it.first == seed?.videoId }?.second.orEmpty()
+        val picks = ready.ifEmpty {
+            runCatching { runBlocking { if (seed != null) com.opentune.data.ma.MaDiscover.radio(seed, 30) else MusicAssistant.randomTracks(30) } }.getOrDefault(emptyList())
+        }
+        val extra = picks.filter { it.videoId !in have }
         if (extra.isEmpty()) return false
         baseQueue = baseQueue + extra
         _state.value = s.copy(queue = s.queue + extra, index = s.queue.size)

@@ -142,14 +142,24 @@ internal fun Backdrop(content: @Composable () -> Unit) {
 private fun ConnectScreen() {
     var address by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
+    // How to sign in: user name and password, a one-time join code, or a long-lived token.
+    var mode by remember { mutableStateOf(0) }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val ready = address.isNotBlank() && when (mode) { 0 -> username.isNotBlank() && password.isNotEmpty(); 1 -> code.isNotBlank(); else -> token.isNotBlank() }
     fun connect() {
-        if (busy) return
+        if (busy || !ready) return
         busy = true; error = null
         scope.launch {
-            val result = MusicAssistant.connect(address, token)
+            val result = when (mode) {
+                0 -> MusicAssistant.signIn(address, username, password)
+                1 -> MusicAssistant.signInWithCode(address, code)
+                else -> MusicAssistant.connect(address, token)
+            }
             busy = false
             result.onFailure { error = friendly(it) }
         }
@@ -162,14 +172,37 @@ private fun ConnectScreen() {
             }
             Text("Your music, from your own Music Assistant server. Nothing else is ever contacted.", color = dim)
             OutlinedTextField(address, { address = it }, label = { Text("Server address") }, placeholder = { Text("http://10.0.0.4:8095") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-            OutlinedTextField(
-                token, { token = it }, label = { Text("Long-lived token") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { connect() }),
-            )
-            Text("Without http:// or https:// the address is taken as https. Create the token in the Music Assistant web page, from your user profile.", color = dim, fontSize = 12.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill("Sign in", mode == 0) { mode = 0 }; Pill("Join code", mode == 1) { mode = 1 }; Pill("Token", mode == 2) { mode = 2 }
+            }
+            val go = KeyboardActions(onGo = { connect() })
+            when (mode) {
+                0 -> {
+                    OutlinedTextField(username, { username = it }, label = { Text("User name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(
+                        password, { password = it }, label = { Text("Password") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = go,
+                    )
+                    Text("Your password goes only to the address above, once, to get a token; it isn't kept. Over http:// it travels unencrypted.", color = dim, fontSize = 12.sp)
+                }
+                1 -> {
+                    OutlinedTextField(
+                        code, { code = it }, label = { Text("Join code") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = go,
+                    )
+                    Text("In Music Assistant, create a join code for your user and type it here. It works once and expires.", color = dim, fontSize = 12.sp)
+                }
+                else -> {
+                    OutlinedTextField(
+                        token, { token = it }, label = { Text("Long-lived token") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = go,
+                    )
+                    Text("Create the token in the Music Assistant web page, from your user profile.", color = dim, fontSize = 12.sp)
+                }
+            }
+            Text("Without http:// or https:// the address is taken as https.", color = dim, fontSize = 12.sp)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button({ connect() }, enabled = !busy && address.isNotBlank() && token.isNotBlank(), modifier = Modifier.fillMaxWidth().height(46.dp), shape = CircleShape) {
+            Button({ connect() }, enabled = !busy && ready, modifier = Modifier.fillMaxWidth().height(46.dp), shape = CircleShape) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White) else Text("Connect")
             }
         }
