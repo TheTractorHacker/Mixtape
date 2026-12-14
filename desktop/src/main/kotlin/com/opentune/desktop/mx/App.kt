@@ -546,7 +546,7 @@ private fun SongShelf(title: String, songs: List<Song>) {
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(songs, key = { i, s -> "$i:${s.videoId}" }) { i, song ->
-                Column(Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).clickable { player.playQueue(songs, i) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).clickable { player.playQueue(listOf(song), 0) }.padding(4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Cover(song.thumbnailUrl, 256, Modifier.size(142.dp), RoundedCornerShape(12.dp))
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
                     Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = dim, fontSize = 12.sp)
@@ -575,8 +575,8 @@ private fun ShelfRow(nav: Nav, shelf: HomeShelf) {
 private fun openShelfItem(nav: Nav, item: ShelfItem, shelf: HomeShelf) {
     val songId = item.videoId
     if (songId != null) {
-        val queue = shelf.items.mapNotNull { s -> s.videoId?.let { Song(it, s.title, s.subtitle, s.thumbnailUrl) } }
-        player.playQueue(queue, queue.indexOfFirst { it.videoId == songId }.coerceAtLeast(0))
+        // Just this song: when it ends the radio carries on from it, not through its neighbours on the shelf.
+        player.playQueue(listOf(Song(songId, item.title, item.subtitle, item.thumbnailUrl)), 0)
         return
     }
     val id = item.browseId ?: return

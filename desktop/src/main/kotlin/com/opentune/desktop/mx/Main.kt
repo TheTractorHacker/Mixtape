@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
     }
     // What was playing last time comes back paused, and is written again every few seconds while it plays.
     Session.restoreInto(player)
+    MediaKeys.start(player)
     Thread({ while (true) { Thread.sleep(4_000); Session.save(player.state.value) } }, "mixtape-session").apply { isDaemon = true; start() }
     application {
         Window(

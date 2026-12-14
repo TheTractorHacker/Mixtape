@@ -128,7 +128,9 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
 
     fun next() {
         val s = _state.value
-        if (s.index + 1 < s.queue.size) { _state.value = s.copy(index = s.index + 1); start(0) } else stop()
+        if (s.index + 1 < s.queue.size) { _state.value = s.copy(index = s.index + 1); start(0) }
+        else if (keepGoing && s.current != null) Thread({ if (!more(_state.value)) stop() }, "mixtape-next").apply { isDaemon = true; start() }
+        else stop()
     }
 
     fun previous() {
