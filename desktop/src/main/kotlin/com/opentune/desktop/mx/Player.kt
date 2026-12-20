@@ -189,10 +189,16 @@ class Player(private val newSink: () -> PcmSink = { SoundCardSink() }) {
             _state.value.let { st -> if (st.index + 1 >= st.queue.size) prefetchMore(song) }
             val buffer = ByteArray(16 * 1024)
             var lastReport = 0L
+            // The server can carry straight on into another track on this same stream (a queue that isn't finished,
+            // or "don't stop the music"). Audio past this song's length is that other track: never played as this one.
+            val limit = if (duration > 0) maxOf(0L, duration - fromMs) * 176_400L / 1000 + 70_560L else Long.MAX_VALUE
+            var got = 0L
             while (current(gen)) {
                 val n = stream.read(buffer, 0, buffer.size, 20_000)
                 if (n < 0) break
-                val whole = n and 3.inv()
+                if (got >= limit) { runCatching { MaPlayback.stop() }; break }
+                got += n
+                val whole = minOf(n, (limit - (got - n)).coerceAtLeast(0L).toInt()) and 3.inv()
                 scale(buffer, whole)
                 val sleep = _state.value.sleepAt
                 if (sleep > 0 && System.currentTimeMillis() >= sleep) {
