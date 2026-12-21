@@ -199,7 +199,9 @@ object MusicAssistant {
                     if (keeping && saved?.url?.startsWith("https://") == true && base.startsWith("http://")) {
                         throw IOException("The saved token isn't sent over http: sign in or paste a token")
                     }
-                    if (base != primary && expected != null && id != expected) throw IOException("The two addresses are different servers")
+                    // Fails closed: with nothing to compare against, the second address gets no token.
+                    if (base != primary && expected == null) throw IOException("Can't confirm this is the same server: put the address that works now first")
+                    if (base != primary && id != expected) throw IOException("The two addresses are different servers")
                     // The token is only checked after the server proved to be MA.
                     call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
                     // The second address can't be reached from wherever the phone is right now, but if it answers it
