@@ -166,14 +166,19 @@ import androidx.compose.animation.shrinkVertically
 /**
  * The playback position, refreshed every frame while playing and the caller
  * is on screen (MediaController extrapolates between updates, so this is
- * smooth), and a few times a second while paused, to catch seeks.
+ * smooth), and a few times a second while paused, to catch seeks. With
+ * [everyMs], only that often while playing too, for a small progress bar.
  */
 @Composable
-fun rememberPlaybackPosition(vm: PlayerViewModel): () -> Long {
+fun rememberPlaybackPosition(vm: PlayerViewModel, everyMs: Long = 0): () -> Long {
     val position = remember { mutableLongStateOf(vm.positionMs()) }
     LaunchedEffect(vm) {
         while (true) {
-            if (vm.isPlaying.value) withFrameMillis { } else delay(250)
+            when {
+                !vm.isPlaying.value -> delay(250)
+                everyMs > 0 -> delay(everyMs)
+                else -> withFrameMillis { }
+            }
             // Through a quality switch, where the song is heard rather than the main player's stalled reading.
             position.longValue = com.opentune.playback.PlaybackRequests.soundingPosition?.invoke() ?: vm.positionMs()
         }
@@ -1819,7 +1824,8 @@ fun MiniPlayerBar(vm: PlayerViewModel, onExpand: () -> Unit, modifier: Modifier 
     val isBuffering by vm.isBuffering.collectAsState()
     val hasNext by vm.hasNext.collectAsState()
     val duration by vm.durationMs.collectAsState()
-    val position = rememberPlaybackPosition(vm)
+    // A bar a few pixels tall: redrawing it every frame only cost battery.
+    val position = rememberPlaybackPosition(vm, everyMs = 300)
     val haptics = com.opentune.ui.components.rememberHaptics()
     val s = song ?: return
     MiniPlayer(

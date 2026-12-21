@@ -36,7 +36,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
@@ -69,27 +68,25 @@ object InnerTubeXResolver {
     private var poTokens: PoTokenGenerator? = null
     private var playerDir: File? = null
     private var warmup: Job? = null
+    @Volatile private var used = false
 
     fun init(context: Context) {
         val app = context.applicationContext
         prefs = app.getSharedPreferences("innertubex_player_config", Context.MODE_PRIVATE)
         poTokens = PoTokenGenerator(app)
         playerDir = File(app.filesDir, "innertubex_players").apply { mkdirs() }
-        scope.launch {
-            cipherService.setPreprocessedPlayerCache(::readPlayer, ::writePlayer)
-            warm(WARM_DELAY_MS)
-        }
+        // Nothing is warmed at launch: music comes from the Music Assistant server, so the player
+        // config, solver and BotGuard WebView are only paid for when a YouTube stream is asked for.
+        scope.launch { cipherService.setPreprocessedPlayerCache(::readPlayer, ::writePlayer) }
     }
 
     /**
-     * Pays the cold costs before a track needs them: the player config, the
-     * signature solver and the BotGuard WebView. Done a little after launch so
-     * it stays off the app's own start.
+     * Pays the cold costs again after a session change: the player config, the
+     * signature solver and the BotGuard WebView.
      */
-    private fun warm(delayMs: Long) {
+    private fun warm() {
         warmup?.cancel()
         warmup = scope.launch {
-            delay(delayMs)
             val start = SystemClock.elapsedRealtime()
             runCatching {
                 bindSession()
@@ -218,6 +215,7 @@ object InnerTubeXResolver {
         requireM4a: Boolean = false,
     ): Extracted? {
         if (prefs == null) return null
+        used = true
         bindSession()
         val stream = extractor.extract(
             videoId = videoId,
@@ -271,8 +269,9 @@ object InnerTubeXResolver {
     fun onSessionChanged() {
         excluded.clear()
         minted.clear()
-        // A new cookie or visitor means a new player config and PoToken binding.
-        if (prefs != null) warm(0)
+        // A new cookie or visitor means a new player config and PoToken binding. Only worth
+        // paying ahead if YouTube streams have been asked for in this run.
+        if (used) warm()
     }
 
     private fun excludedFor(videoId: String): Set<String> {
@@ -287,6 +286,5 @@ object InnerTubeXResolver {
     private const val LOW_KBPS = 64
     private const val EXCLUDE_MS = 10 * 60 * 1000L
     private const val MAX_REMEMBERED = 64
-    private const val WARM_DELAY_MS = 2_000L
     private const val KEPT_PLAYERS = 3
 }

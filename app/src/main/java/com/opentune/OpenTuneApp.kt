@@ -1,6 +1,10 @@
 package com.opentune
 
 import android.app.Application
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.size.pxOrElse
+import com.opentune.data.ma.MusicAssistant
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -25,6 +29,7 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { Http.client }))
                 add(coil3.svg.SvgDecoder.Factory())
+                add(MaCoverInterceptor())
                 add(coil3.map.Mapper<String, String> { data, _ -> com.opentune.data.library.LibraryArtwork.local(data) })
                 // A cover on your own server is stored without credentials; sign it here.
                 add(coil3.map.Mapper<String, String> { data, _ -> if (Subsonic.isCoverRef(data)) Subsonic.resolveCover(data) else null })
@@ -72,5 +77,24 @@ class OpenTuneApp : Application(), SingletonImageLoader.Factory {
         super.onConfigurationChanged(newConfig)
         // The phone's language changed: follow it, when the app is set to.
         com.opentune.i18n.Tr.use(this, com.opentune.ui.theme.AppLanguages.selected(this).tag)
+    }
+}
+
+/**
+ * A Music Assistant cover, asked for at the size it's drawn at. Cached under the server's id and the cover,
+ * not the URL, so the other address of the same server finds what's already there.
+ */
+private class MaCoverInterceptor : Interceptor {
+    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        val ref = chain.request.data as? String
+        if (ref == null || !MusicAssistant.isCoverRef(ref) || com.opentune.data.library.LibraryArtwork.local(ref) != null) return chain.proceed()
+        // The original size, or one not known, is the largest the server makes.
+        val wanted = maxOf(chain.size.width.pxOrElse { 1024 }, chain.size.height.pxOrElse { 1024 })
+        val size = MusicAssistant.coverSize(wanted)
+        val url = MusicAssistant.resolveCover(ref, size) ?: return chain.proceed()
+        val key = "${MusicAssistant.server.value?.serverId}/$ref@$size"
+        val request = chain.request.newBuilder().data(url).diskCacheKey(key)
+        if (chain.request.memoryCacheKey == null) request.memoryCacheKey(key)
+        return chain.withRequest(request.build()).proceed()
     }
 }
