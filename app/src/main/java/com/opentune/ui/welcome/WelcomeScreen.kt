@@ -67,7 +67,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
         OutlinedTextField(
             address, { address = it },
             label = { Text("Server address") },
-            placeholder = { Text("http://10.0.0.4:8095") },
+            placeholder = { Text("http://192.168.1.10:8095") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),

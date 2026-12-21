@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +40,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     // Already connected: leaving the token empty keeps the one saved, so only the addresses need changing.
+    // connect() sends the saved one to that same server only, and never over a newly unencrypted address.
     val saved = MusicAssistant.server.value?.token
     val effectiveToken = token.ifBlank { saved.orEmpty() }
     var busy by remember { mutableStateOf(false) }
@@ -46,7 +50,9 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
         onDismissRequest = onDismiss,
         title = { Text("Connect Music Assistant") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
+            // The fields scroll, so all of them can be reached on a short screen or over the keyboard.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     "Mixtape plays from your Music Assistant server. Sign in with your Music Assistant account, or use a join code or a long-lived token.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -59,7 +65,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                 OutlinedTextField(
                     address, { address = it },
                     label = { Text("Server address") },
-                    placeholder = { Text("http://10.0.0.4:8095") },
+                    placeholder = { Text("http://192.168.1.10:8095") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
@@ -94,7 +100,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "Your password is only sent to the first address above, once, to get a token; it isn't kept. Use the address that works from where you are now. Over http:// it travels unencrypted. Signing in with Home Assistant isn't supported here yet: make a join code in Music Assistant instead.",
+                            "Your password is only sent to the first address above, once, to get a token; it isn't kept. Use the address that works from where you are now. Over http:// it travels unencrypted. Signing in with Home Assistant isn't supported here yet: use a long-lived token from Music Assistant instead.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -107,7 +113,7 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            "In Music Assistant, create a join code for your user and type it here. It works once and expires.",
+                            "Music Assistant only makes join codes for guest access, so a code signs you in as a guest. To use your own account, sign in or use a token. A code works once and expires.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -126,7 +132,9 @@ fun MaServerDialog(onDismiss: () -> Unit, onConnected: () -> Unit = {}) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+            // Outside the scroll, so it shows right above Connect.
+            error?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = {

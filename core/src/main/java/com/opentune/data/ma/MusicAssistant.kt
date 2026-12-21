@@ -165,7 +165,9 @@ object MusicAssistant {
      * Checks that [address] is a Music Assistant server (`GET /info`), that the
      * token is accepted, and remembers both. Without a scheme only https is tried;
      * type `http://` to use a plain-http server (the token then travels unencrypted).
-     * The token is only sent to a server whose `/info` identifies as MA.
+     * The token is only sent to a server whose `/info` identifies as MA. The saved token is only sent to the
+     * saved server (same `server_id`), and not over http when it was in use over https; the second address only
+     * gets a token after its `server_id` matches.
      */
     suspend fun connect(address: String, token: String, alternate: String = ""): Result<Server> = withContext(Dispatchers.IO) {
         runCatching {
@@ -178,7 +180,12 @@ object MusicAssistant {
             val second = baseUrls(alternate).firstOrNull()?.takeUnless { candidates.first().startsWith("https://") && it.startsWith("http://") }
             // Away from home the first address may not answer: the second one is then tried first.
             val primary = candidates.first()
-            val order = if (second != null && second != primary && idAt(primary) == null) listOf(second, primary)
+            val saved = _server.value
+            val keeping = saved != null && clean == saved.token
+            val primaryId = if (second != null && second != primary) idAt(primary) else null
+            // Which server the second address must be: the one the first reports, else the saved one when these are its addresses.
+            val expected = primaryId ?: saved?.serverId?.takeIf { primary == saved.url || primary == saved.alternate }
+            val order = if (second != null && second != primary && primaryId == null) listOf(second, primary)
             else listOf(primary) + listOfNotNull(second?.takeIf { it != primary })
             val failures = mutableListOf<String>()
             for (base in order) {
@@ -187,6 +194,12 @@ object MusicAssistant {
                     val info = rawGet("$base/info")
                     val obj = json.parseToJsonElement(info).jsonObject
                     if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
+                    val id = obj["server_id"].string()
+                    if (keeping && id != saved?.serverId) throw IOException("A different server from the saved one: sign in or paste its token")
+                    if (keeping && saved?.url?.startsWith("https://") == true && base.startsWith("http://")) {
+                        throw IOException("The saved token isn't sent over http: sign in or paste a token")
+                    }
+                    if (base != primary && expected != null && id != expected) throw IOException("The two addresses are different servers")
                     // The token is only checked after the server proved to be MA.
                     call(base, clean, "music/tracks/library_items", buildJsonObject { put("limit", 1) })
                     // The second address can't be reached from wherever the phone is right now, but if it answers it
@@ -529,12 +542,15 @@ object MusicAssistant {
     fun coverRef(proxyId: String?): String? = proxyId?.takeIf { it.isNotBlank() }?.let { "$COVER_PREFIX$it" }
     fun isCoverRef(url: String?) = url?.startsWith(COVER_PREFIX) == true
 
+    /** The smallest size MA serves covers at that is at least [size] pixels, or the largest. */
+    fun coverSize(size: Int): Int = intArrayOf(80, 160, 256, 512, 1024).firstOrNull { it >= size } ?: 1024
+
     /** The real `/imageproxy` URL for a [coverRef] at [size] pixels (snapped to what MA serves), or the input unchanged. */
     fun resolveCover(url: String?, size: Int = 512): String? {
         if (!isCoverRef(url)) return url
         val s = _server.value ?: return null
         val base = s.url.toHttpUrlOrNull() ?: return null
-        val px = intArrayOf(80, 160, 256, 512, 1024).firstOrNull { it >= size } ?: 1024
+        val px = coverSize(size)
         return base.newBuilder().addPathSegment("imageproxy").addPathSegment(url!!.removePrefix(COVER_PREFIX))
             .addQueryParameter("size", px.toString()).addQueryParameter("fmt", "jpeg").build().toString()
     }
