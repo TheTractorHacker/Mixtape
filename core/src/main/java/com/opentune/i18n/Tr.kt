@@ -46,7 +46,21 @@ object Tr {
     fun t(english: String): String = if (table.isEmpty()) english else table[english] ?: english
 
     /** [template] in the current language, with `{0}`, `{1}`… replaced by [args] in order. */
-    fun f(template: String, vararg args: Any?): String = fill(t(template), args)
+    fun f(template: String, vararg args: Any?): String = singular(template, args) ?: fill(t(template), args)
+
+    /**
+     * A count of one: "1 song" rather than "1 songs". A plain count uses the translated "1 song"; a longer
+     * sentence is only reworded where it shows in English (a translation words its own).
+     */
+    private fun singular(template: String, args: Array<out Any?>): String? {
+        val count = args.indices.firstOrNull { "{$it} songs" in template && args[it]?.toString() == "1" } ?: return null
+        if (template == "{$count} songs") return t("1 song")
+        if (table[template] != null) return null
+        val one = template.replace("{$count} songs play next", "{$count} song plays next")
+            .replace("{$count} songs match", "{$count} song matches")
+            .replace("{$count} songs", "{$count} song")
+        return fill(one, args)
+    }
 
     internal fun fill(text: String, args: Array<out Any?>): String {
         if (args.isEmpty() || '{' !in text) return text

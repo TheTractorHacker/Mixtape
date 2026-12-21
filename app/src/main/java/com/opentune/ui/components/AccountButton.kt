@@ -26,8 +26,9 @@ fun AccountButton(
     plain: Boolean = false,
 ) {
     val account by AccountStore.account.collectAsState()
-    // In the app shell the button opens the account menu (switch, add, manage, Settings); elsewhere it opens Settings.
-    val menu = LocalAccountMenu.current
+    // With a signed-in account's photo, in the app shell, the button opens the account menu (switch,
+    // add, manage, Settings). As a cog labelled Settings, it opens Settings.
+    val menu = LocalAccountMenu.current.takeIf { account?.thumbnailUrl != null }
     val menuOpenState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var menuOpen by menuOpenState
     if (menuOpen && menu != null) AccountMenu(menu, onDismiss = { menuOpen = false })

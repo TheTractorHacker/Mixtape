@@ -467,6 +467,8 @@ private fun settingsSections(
     var lastFmDialog by remember { mutableStateOf(false) }
     var serverDialog by remember { mutableStateOf(false) }
     var maDialog by remember { mutableStateOf(false) }
+    // The server whose Disconnect is waiting to be confirmed: its name and what disconnecting does.
+    var disconnecting by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     var tuneDialog by remember { mutableStateOf(false) }
     var ytImport by remember { mutableStateOf(false) }
     val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
@@ -572,6 +574,15 @@ private fun settingsSections(
     if (lastFmDialog) LastFmDialog(onDismiss = { lastFmDialog = false })
     if (serverDialog) ServerDialog(onDismiss = { serverDialog = false })
     if (maDialog) MaServerDialog(onDismiss = { maDialog = false })
+    disconnecting?.let { (name, disconnect) ->
+        FloatingDialog(
+            onDismissRequest = { disconnecting = null },
+            title = { Text(com.opentune.i18n.Tr.f("Disconnect {0}?", name)) },
+            text = { Text("Its saved sign-in is removed. To use it again you'll have to sign in again.") },
+            confirmButton = { SheetButton("Disconnect", tone = com.opentune.ui.components.SheetTone.Danger, onClick = { disconnect(); disconnecting = null }) },
+            dismissButton = { SheetButton("Cancel", onClick = { disconnecting = null }, closes = true) },
+        )
+    }
     if (tuneDialog) TuneScreen(onDismiss = { tuneDialog = false })
     if (ytImport) YouTubeImportDialog(onDismiss = { ytImport = false })
     if (listenBrainzDialog) ListenBrainzDialog(onDismiss = { listenBrainzDialog = false })
@@ -1536,7 +1547,7 @@ private fun settingsSections(
                         onClick = { maDialog = true },
                         actions = listOf(
                             ServiceAction("Change server") { maDialog = true },
-                            ServiceAction("Disconnect", danger = true) { com.opentune.data.ma.MusicAssistant.disconnect() },
+                            ServiceAction("Disconnect", danger = true) { disconnecting = "Music Assistant" to { com.opentune.data.ma.MusicAssistant.disconnect() } },
                         ),
                         chevron = false,
                     )
@@ -1550,7 +1561,7 @@ private fun settingsSections(
                         onClick = { serverDialog = true },
                         actions = listOf(
                             ServiceAction("Sign in again") { serverDialog = true },
-                            ServiceAction("Disconnect", danger = true) { Subsonic.disconnect() },
+                            ServiceAction("Disconnect", danger = true) { disconnecting = "Subsonic server" to { Subsonic.disconnect() } },
                         ),
                         chevron = false,
                     )

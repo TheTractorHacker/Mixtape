@@ -17,6 +17,16 @@ class TrTest {
         assertEquals("5 albums", Tr.f("{0} albums", 5))
     }
 
+    @Test fun aCountOfOneReadsAsOneSong() {
+        assertEquals("1 song", Tr.f("{0} songs", 1))
+        assertEquals("2 songs", Tr.f("{0} songs", 2))
+        assertEquals("1 song · Ann", Tr.f("{0} songs · {1}", 1, "Ann"))
+        assertEquals("1 song plays next", Tr.f("{0} songs play next", 1))
+        Tr.useTable("hu", mapOf("1 song" to "1 dal", "{0} songs" to "{0} dal", "{0} songs updated" to "{0} dal frissítve"))
+        assertEquals("1 dal", Tr.f("{0} songs", 1))
+        assertEquals("1 dal frissítve", Tr.f("{0} songs updated", 1))
+    }
+
     @Test fun fillLeavesBracesThatAreNotPlaces() {
         assertEquals("{x} and {9} stay, 1 fills", Tr.fill("{x} and {9} stay, {0} fills", arrayOf(1)))
         assertEquals("null", Tr.fill("{0}", arrayOf(null)))

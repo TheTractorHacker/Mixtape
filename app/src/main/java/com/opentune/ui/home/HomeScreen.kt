@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -119,6 +120,8 @@ fun HomeScreen(
     val closedBanners by com.opentune.data.config.HomeDismissals.banners.collectAsState()
     val closedPlaylists by com.opentune.data.config.HomeDismissals.playlists.collectAsState()
     val playback by AppSettings.playback.collectAsState()
+    val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
+    var connecting by remember { mutableStateOf(false) }
     val loader = rememberLoader("home:${playback.recommender.name}") { MusicRepository.home() }
     val state by loader.state.collectAsState()
     val refreshing by loader.refreshing.collectAsState()
@@ -286,6 +289,8 @@ fun HomeScreen(
         }
     }
 
+    if (connecting) com.opentune.ui.settings.MaServerDialog(onDismiss = { connecting = false }, onConnected = { loader.reload() })
+
     val page = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val app = LocalActivityLifecycle()
     if (historyOpen) {
@@ -452,7 +457,8 @@ fun HomeScreen(
                 val picks = freshPicks ?: feed.quickPicks
                 if ((refreshing || picksPending) && freshPicks == null) SongRowPlaceholder()
                 else if (picks != null) QuickPicks(picks.copy(title = title, subtitle = ""), onItemClick, historyAction)
-                else SectionHeader(title, action = historyAction)
+                // No picks yet: no empty heading for them, only the way to what was played.
+                else if (recents.isNotEmpty()) SectionHeader("Recently played", action = historyAction)
             }
             order.forEach { id ->
                 when {
@@ -494,7 +500,17 @@ fun HomeScreen(
                     }
                 }
             }
-            if ("recommendations" in on) when (val st = state) {
+            // With no server there is nothing to fail to reach: offer connecting one.
+            if (maServer == null) item(key = "connect") {
+                com.opentune.ui.components.MessageState(
+                    icon = Icons.Rounded.Dns,
+                    title = "No music server yet",
+                    modifier = Modifier.padding(top = 24.dp),
+                    message = "Connect your Music Assistant server to see your music here.",
+                    action = { androidx.compose.material3.FilledTonalButton(onClick = { connecting = true }) { Text("Connect") } },
+                )
+            }
+            else if ("recommendations" in on) when (val st = state) {
                 is UiState.Loading -> items(3) { ShelfPlaceholder() }
                 is UiState.Error -> item(key = "error") {
                     ErrorState(st.message, onRetry = { loader.reload() }, modifier = Modifier.padding(top = 24.dp))

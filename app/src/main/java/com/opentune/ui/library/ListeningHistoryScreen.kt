@@ -28,8 +28,10 @@ import androidx.compose.ui.Alignment
  */
 @Composable
 fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, onBack: () -> Unit, onTaste: () -> Unit = {}) {
-    var remote by remember { mutableStateOf(false) }
+    var remoteTab by remember { mutableStateOf(false) }
+    // The Remote tab is a YouTube account's history: only there for one signed in from before.
     val signedIn by AccountStore.signedIn.collectAsState()
+    val remote = remoteTab && signedIn
     // The account's history as YouTube Music has it; null while it loads,
     // and kept once read, so flipping tabs doesn't read it again.
     var remotePage by remember { mutableStateOf<com.opentune.data.model.HistoryPage?>(null) }
@@ -53,10 +55,10 @@ fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, 
         if (songs.isNotEmpty()) item {
             androidx.compose.material3.FilledTonalButton(onTaste, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { Text("Your taste: what the app has learned from this") }
         }
-        item {
+        if (signedIn) item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SegmentedButton(!remote, { remote = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Local") }
-                SegmentedButton(remote, { remote = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Remote") }
+                SegmentedButton(!remote, { remoteTab = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Local") }
+                SegmentedButton(remote, { remoteTab = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Remote") }
             }
         }
         if (!remote) {
@@ -72,8 +74,6 @@ fun ListeningHistoryScreen(contentPadding: PaddingValues, actions: SongActions, 
                     isCurrent = song.videoId == actions.currentVideoId, isPlaying = actions.isPlaying,
                     onPlayNext = { actions.playNext(song) }, onAddToQueue = { actions.addToQueue(song) })
             }
-        } else if (!signedIn) {
-            item { Text("Sign in with your YouTube account to see the history it keeps.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge) }
         } else if (remoteFailed) {
             item { Text("Couldn't load your YouTube history.", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge) }
         } else {
