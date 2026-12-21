@@ -7,4 +7,6 @@
     <exclude domain="sharedpref" path="lastfm.xml" />
     <exclude domain="sharedpref" path="subsonic.xml" />
     <exclude domain="sharedpref" path="listenbrainz.xml" />
+    <!-- WebView data: the cookies of the services signed in to there. -->
+    <exclude domain="root" path="app_webview" />
 </full-backup-content>

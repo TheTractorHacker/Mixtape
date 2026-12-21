@@ -135,7 +135,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun receive(intent: Intent?) {
-        if (!com.opentune.ui.account.PairingLinks.receive(intent)) Links.receive(intent)
+        // TV pairing links aren't taken from intents: any app can send one, and approving it hands over the
+        // account's cookie. Only a code scanned inside the app (Link a device) starts that.
+        Links.receive(intent)
     }
 
     /**
