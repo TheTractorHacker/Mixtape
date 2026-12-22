@@ -42,6 +42,8 @@ class SendspinSession(
     interface Listener {
         fun onStreamStart(codec: String, sampleRate: Int, channels: Int, bitDepth: Int)
         fun onStreamEnd()
+        /** The server dropped what it had sent and not yet played (a seek): buffered audio goes, the stream stays open. */
+        fun onStreamClear()
         fun onAudio(pcm: ByteArray)
         fun onClosed(reason: String)
     }
@@ -71,7 +73,7 @@ class SendspinSession(
                         listener.onStreamStart(o["codec"].str().orEmpty(), o["sample_rate"].int() ?: 44100, o["channels"].int() ?: 2, o["bit_depth"].int() ?: 16)
                     }
                     "stream/end" -> listener.onStreamEnd()
-                    "stream/clear" -> listener.onStreamEnd()
+                    "stream/clear" -> listener.onStreamClear()
                 }
             }
 

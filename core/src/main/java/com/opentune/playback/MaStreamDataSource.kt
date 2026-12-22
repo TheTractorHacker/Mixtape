@@ -66,10 +66,12 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
         if (position > total) throw IOException("Seek past the end of the track")
         headerAt = minOf(position, header.size.toLong()).toInt()
         val pcmFrom = (position - header.size).coerceAtLeast(0) and 3L.inv()
-        val startMs = pcmFrom * 1000 / MaPlayback.BYTES_PER_SECOND
+        // The server starts on a whole second: start at the second the position falls in and throw away the part
+        // of it before the position, so the audio is where the player thinks it is.
+        val (startMs, skip) = wholeSecondStart(pcmFrom)
         val p = player ?: MaPlayback.acquire().also { player = it }
-        try { stream = p.play(mediaUri, startMs) } catch (e: Exception) { giveBack(); throw e }
-        this.mediaUri = mediaUri; totalBytes = total; resumes = 0; discard = 0
+        try { stream = p.play(mediaUri, startMs) } catch (e: Exception) { giveBack(); throw unreachable(e) }
+        this.mediaUri = mediaUri; totalBytes = total; resumes = 0; discard = skip
         owed = total - position
         transferStarted(dataSpec)
         return total - position
@@ -114,11 +116,13 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
             val s = stream ?: return -1
             val n = try { s.read(buffer, offset, length, READ_TIMEOUT_MS) } catch (e: IOException) {
                 // Replaced by another song: asking for this one back would cut that one off in turn.
-                if (e is MaPlayer.Superseded || !resume()) { damaged = true; throw e }
+                if (e is MaPlayer.Superseded || !resume()) { damaged = true; throw unreachable(e) }
                 continue
             }
             if (n < 0) {
                 if (owed > RESUME_IF_SHORT_BY_BYTES && resume()) continue
+                // Ended short of its length (the server went on to another track, or stopped): not a whole copy to keep.
+                if (owed > MAX_PAD_BYTES) damaged = true
                 return -1
             }
             if (discard > 0) {
@@ -140,10 +144,10 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
         val delivered = (totalBytes - owed - header.size).coerceAtLeast(0)
         // The server restarts on a whole second, so start at the second the player had reached and throw
         // away what it had already been given of it; nothing is played twice or left out.
-        val second = delivered / MaPlayback.BYTES_PER_SECOND
+        val (startMs, skip) = wholeSecondStart(delivered)
         return try {
-            stream = (player ?: return false).play(mediaUri, second * 1000)
-            discard = (delivered - second * MaPlayback.BYTES_PER_SECOND).toInt()
+            stream = (player ?: return false).play(mediaUri, startMs)
+            discard = skip
             true
         } catch (e: IOException) { false }
     }
@@ -157,6 +161,12 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
         uri = null
     }
 
+    /**
+     * What a failure is to the player: a song replaced or a track the server can't play is passed on as it is;
+     * anything else is the server out of reach, said so plainly, which the service stops on rather than skipping.
+     */
+    private fun unreachable(e: Exception): Exception = if (isConnectionFailure(e)) MaPlayer.Unreachable(UNREACHABLE_MESSAGE, e) else e
+
     private fun giveBack() { player?.let(MaPlayback::release); player = null }
 
     private fun durationOf(songId: String): Long = runBlocking { MusicAssistant.durationMs(songId) }
@@ -168,6 +178,7 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
     }
 
     private companion object {
+        const val UNREACHABLE_MESSAGE = "Can't reach your Music Assistant server. Press play to try again."
         const val READ_TIMEOUT_MS = 20_000L
         const val MAX_PAD_BYTES = 176_400L
         /** An end this far short of the declared length is a drop, not the real end of the track. */
@@ -175,6 +186,26 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
         const val MAX_RESUMES = 3
     }
 }
+
+/**
+ * Where to ask the server to start for audio from byte [pcmBytes] of a track, given that it only starts on a whole
+ * second: that second, in ms, and how many bytes of it to throw away first (whole 16-bit stereo frames).
+ */
+fun wholeSecondStart(pcmBytes: Long): Pair<Long, Int> {
+    val at = pcmBytes.coerceAtLeast(0) and 3L.inv()
+    val second = at / MaPlayback.BYTES_PER_SECOND
+    return second * 1000 to (at - second * MaPlayback.BYTES_PER_SECOND).toInt()
+}
+
+/**
+ * Whether [e] means the Music Assistant server couldn't be reached or stopped answering (rather than refusing or
+ * failing this one track): the song is fine and playback should wait for the server, not skip on.
+ */
+fun isConnectionFailure(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(8).any {
+    it is MaPlayer.Unreachable || it is java.net.SocketException || it is java.net.UnknownHostException ||
+        it is java.io.InterruptedIOException || it is javax.net.ssl.SSLException ||
+        (it is IOException && it.message.orEmpty().let { m -> m.startsWith("Couldn't register with Music Assistant") || m.startsWith("No Music Assistant server connected") })
+} && generateSequence(e) { it.cause }.take(8).none { it is MaPlayer.TrackProblem || it is MaPlayer.Superseded }
 
 /** The 44-byte header of a 44.1 kHz, 16-bit stereo PCM WAV holding [dataBytes] of audio. */
 fun wavHeaderFor(dataBytes: Long): ByteArray {

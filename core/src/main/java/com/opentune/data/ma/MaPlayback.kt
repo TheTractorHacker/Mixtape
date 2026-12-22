@@ -47,9 +47,10 @@ object MaPlayback {
         player.detach()
     }
 
-    fun play(mediaUri: String, startMs: Long): MaPlayer.Stream = main.play(mediaUri, startMs)
-    fun stop() { main.stop(); spare.forEach { it.stop() } }
-    fun release() { main.release(); spare.forEach { it.release() }; downloads.release(); cast.release() }
+    fun play(mediaUri: String, startMs: Long, wanted: () -> Boolean = { true }): MaPlayer.Stream = main.play(mediaUri, startMs, wanted)
+    fun stop(wanted: () -> Boolean = { true }) { main.stop(wanted); spare.forEach { it.stop(wanted) } }
+    /** Stops what each player is sending, then lets go of their connections: nothing is left streaming on the server. */
+    fun release() { (listOf(main) + spare + listOf(downloads, cast)).forEach { it.release() } }
     fun warmUp() { main.warmUp(); spare.first().warmUp() }
 }
 
@@ -65,6 +66,12 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
     /** Thrown to a reader whose song was replaced by another on the same player. */
     class Superseded : IOException("Another song took over the Music Assistant player")
 
+    /** The server can't play this track here (a format this player can't use, a stream that never started): moving on is right. */
+    class TrackProblem(message: String) : IOException(message)
+
+    /** The server can't be reached or stopped sending: the track itself is fine, so playback should wait, not skip. */
+    class Unreachable(message: String, cause: Throwable? = null) : IOException(message, cause)
+
     /** The audio of the track being played, in arrival order. */
     class Stream {
         private val lock = Object()
@@ -75,12 +82,21 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         @Volatile var ended = false
         @Volatile var restarting = false
         @Volatile var failure: String? = null
+        /** [failure] is about the track itself, not the connection. */
+        @Volatile var trackProblem = false
         /** Another song took this player: the server no longer sends this one, and it must not ask for it back. */
         @Volatile var superseded = false
 
-        fun add(pcm: ByteArray) = synchronized(lock) { chunks.addLast(pcm); lock.notifyAll() }
+        /** Bytes of audio taken in since the stream (re)started. */
+        @Volatile var received = 0L
+            private set
 
-        fun reset() = synchronized(lock) { chunks.clear(); current = null; at = 0; ended = false; lock.notifyAll() }
+        fun add(pcm: ByteArray) = synchronized(lock) { chunks.addLast(pcm); received += pcm.size; lock.notifyAll() }
+
+        fun reset() = synchronized(lock) { chunks.clear(); current = null; at = 0; ended = false; received = 0; lock.notifyAll() }
+
+        /** Drops the audio waiting to be read, leaving the stream open: more follows. */
+        fun clear() = synchronized(lock) { chunks.clear(); current = null; at = 0; lock.notifyAll() }
 
         fun signal() = synchronized(lock) { lock.notifyAll() }
 
@@ -89,7 +105,7 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
             val deadline = System.currentTimeMillis() + timeoutMs
             while (true) {
                 if (superseded) throw Superseded()
-                failure?.let { throw IOException(it) }
+                failure?.let { throw if (trackProblem) TrackProblem(it) else Unreachable(it) }
                 val cur = current
                 if (cur != null && at < cur.size) {
                     val n = minOf(length, cur.size - at)
@@ -100,7 +116,7 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
                 if (chunks.isNotEmpty()) { current = chunks.removeFirst(); at = 0; continue }
                 if (ended && !restarting) return -1
                 val left = deadline - System.currentTimeMillis()
-                if (left <= 0) throw IOException("Music Assistant stopped sending audio")
+                if (left <= 0) throw Unreachable("Music Assistant stopped sending audio")
                 lock.wait(left)
             }
             @Suppress("UNREACHABLE_CODE") -1
@@ -110,9 +126,10 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         fun awaitStart(timeoutMs: Long) = synchronized(lock) {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (!started) {
-                failure?.let { throw IOException(it) }
+                if (superseded) throw Superseded()
+                failure?.let { throw if (trackProblem) TrackProblem(it) else Unreachable(it) }
                 val left = deadline - System.currentTimeMillis()
-                if (left <= 0) throw IOException("Music Assistant didn't start the stream")
+                if (left <= 0) throw TrackProblem("Music Assistant didn't start the stream")
                 lock.wait(left)
             }
         }
@@ -124,6 +141,11 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
     @Volatile private var stream = Stream()
 
     private val lock = Any()
+    /**
+     * One start (or seek, or stop) at a time on this player. Two starts racing on the one server player could each
+     * send their track and then read the other's audio: the right title over the wrong song.
+     */
+    private val playLock = Any()
 
     /** Connects, registers, and finds the player entry Music Assistant made for this device. */
     private fun ensureReady(): String = synchronized(lock) {
@@ -159,21 +181,31 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         Thread({ runCatching { ensureReady() }.onFailure { Log.w(TAG, "warm-up failed: ${it.message}") } }, "ma-warmup").apply { isDaemon = true }.start()
     }
 
-    /** Starts [mediaUri] on this device. Returns once the server has begun streaming it, from [startMs]. */
-    fun play(mediaUri: String, startMs: Long): Stream {
-        val id = ensureReady()
+    /**
+     * Starts [mediaUri] on this device. Returns once the server has begun streaming it, from [startMs] (the server
+     * starts on a whole second: [startMs] is rounded down to one). [wanted] is asked before anything is sent: a start
+     * that is no longer wanted by the time it gets its turn throws [Superseded] instead of taking the player.
+     */
+    fun play(mediaUri: String, startMs: Long, wanted: () -> Boolean = { true }): Stream {
         val next = Stream()
-        val previous = stream
-        // Whoever was reading the song this replaces finds out, instead of asking for it straight back.
-        if (previous.started && !previous.ended) { previous.superseded = true; previous.signal(); Log.d(TAG, "song replaced while still playing") }
-        stream = next
-        runBlocking {
-            MusicAssistant.command("player_queues/play_media", buildJsonObject {
-                put("queue_id", id); put("media", mediaUri); put("option", "replace")
-            })
+        val id: String
+        synchronized(playLock) {
+            if (!wanted()) throw Superseded()
+            id = ensureReady()
+            if (!wanted()) throw Superseded()
+            val previous = stream
+            // Whoever was reading the song this replaces finds out, instead of asking for it straight back.
+            if (previous.started && !previous.ended) { previous.superseded = true; previous.signal(); Log.d(TAG, "song replaced while still playing") }
+            stream = next
+            runBlocking {
+                MusicAssistant.command("player_queues/play_media", buildJsonObject {
+                    put("queue_id", id); put("media", mediaUri); put("option", "replace")
+                })
+            }
+            next.awaitStart(START_TIMEOUT_MS)
+            if (startMs > 500) seek(next, startMs)
         }
-        next.awaitStart(START_TIMEOUT_MS)
-        if (startMs > 500) { seek(next, startMs); if (startMs > 10_000) verifySeek(id, next, startMs) }
+        if (startMs > 10_000) verifySeek(id, next, startMs, wanted)
         return next
     }
 
@@ -181,18 +213,24 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
      * Reopening a song partway in must continue from there. If the server took the seek but is really back near
      * the start (a seek it ignored, or applied before the song had started), the audio would restart from the
      * beginning while the timer reads on: so it asks where the server is, and seeks again if it isn't there.
+     * It stops checking as soon as the song is no longer the one wanted here.
      */
-    private fun verifySeek(id: String, target: Stream, startMs: Long) {
+    private fun verifySeek(id: String, target: Stream, startMs: Long, wanted: () -> Boolean) {
+        fun mine() = stream === target && !target.superseded && wanted()
         repeat(3) { attempt ->
             Thread.sleep(900)
+            if (!mine()) return
             val at = runCatching {
                 val q = runBlocking { MusicAssistant.command("player_queues/get", buildJsonObject { put("queue_id", id) }) } as? kotlinx.serialization.json.JsonObject
                 ((q?.get("elapsed_time") as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.times(1000))?.toLong()
             }.getOrNull() ?: return
             Log.d(TAG, "seek check ${attempt + 1}: wanted ${startMs}ms, the server is at ${at}ms")
             if (at >= startMs / 2) return
-            Log.w(TAG, "the server restarted the song near its start, not at ${startMs}ms: seeking again")
-            seek(target, startMs)
+            synchronized(playLock) {
+                if (!mine()) return
+                Log.w(TAG, "the server restarted the song near its start, not at ${startMs}ms: seeking again")
+                seek(target, startMs)
+            }
         }
     }
 
@@ -208,27 +246,46 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
         target.awaitStart(START_TIMEOUT_MS)
     }
 
+    /** The stream the server's messages go to now. */
+    internal fun streamNow(): Stream = stream
+
     /** Lets go of the current stream: audio still arriving for it is dropped. */
     fun detach() { stream = Stream() }
 
-    /** Stops what's playing on the server, e.g. when the app's player is released. */
-    fun stop() {
-        val id = playerId ?: return
-        runCatching { runBlocking { MusicAssistant.command("player_queues/stop", buildJsonObject { put("queue_id", id) }) } }
-            .onFailure { Log.w(TAG, "stop failed", it) }
+    /**
+     * Stops what's playing on the server, e.g. when the app's player is released. [wanted] is asked once it is this
+     * stop's turn: a stop overtaken by a newer start must not cut that start off.
+     */
+    fun stop(wanted: () -> Boolean = { true }) {
+        synchronized(playLock) {
+            val id = playerId ?: return
+            if (!wanted()) return
+            runCatching { runBlocking { MusicAssistant.command("player_queues/stop", buildJsonObject { put("queue_id", id) }) } }
+                .onFailure { Log.w(TAG, "stop failed", it) }
+        }
     }
 
+    /** Stops the server sending (a closed socket alone can leave it streaming to the player) and lets go of the connection. */
     fun release() {
+        if (playerId != null && session?.closed == false) stop()
         synchronized(lock) { session?.close(); session = null; playerId = null }
     }
 
     override fun onStreamStart(codec: String, sampleRate: Int, channels: Int, bitDepth: Int) {
         val s = stream
         if (codec != "pcm" || sampleRate != 44_100 || channels != 2 || bitDepth != 16) {
+            s.trackProblem = true
             s.failure = "Music Assistant sent $codec $sampleRate/$channels/$bitDepth, which this player can't use"
             s.signal(); return
         }
-        // A new stream replaces whatever was buffered (a seek restarts the stream).
+        if (s.started && !s.restarting && s.received >= BYTES_PER_SECOND) {
+            // Nobody asked for this start: the server went on by itself to another track (the rest of its queue,
+            // or "don't stop the music"). That's the end of the song this stream was for; what follows isn't it.
+            Log.d(TAG, "the server started another track by itself; ending this stream")
+            s.ended = true
+            s.signal(); return
+        }
+        // A new stream replaces whatever was buffered (a seek restarts the stream, or the server began again at once).
         if (s.restarting || s.started) s.reset()
         s.ended = false
         s.restarting = false
@@ -239,13 +296,20 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
     override fun onStreamEnd() {
         val s = stream
         Log.d(TAG, "stream ended (started=${s.started}, restarting=${s.restarting})")
-        if (!s.restarting) { s.ended = true }
+        // The end of a stream this one hasn't started yet is the end of the song it replaced.
+        if (s.started && !s.restarting) { s.ended = true }
         s.signal()
+    }
+
+    override fun onStreamClear() {
+        val s = stream
+        Log.d(TAG, "stream cleared (restarting=${s.restarting})")
+        s.clear()
     }
 
     override fun onAudio(pcm: ByteArray) {
         val s = stream
-        if (s.started && !s.restarting) s.add(pcm)
+        if (s.started && !s.restarting && !s.ended) s.add(pcm)
     }
 
     override fun onClosed(reason: String) {
