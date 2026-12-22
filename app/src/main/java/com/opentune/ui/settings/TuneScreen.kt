@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.background
@@ -63,7 +63,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Tune your music, like YouTube Music's artist picker: a big grid of artists up front, tap the ones you like,
- * a bar at the bottom shows how many you've picked. Genres and the new-music dial sit under the grid.
+ * the Done button shows how many you've picked. Genres and the new-music dial sit under the grid.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -73,6 +73,9 @@ fun TuneScreen(onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<TunePicks.Pick>?>(null) }
     var avoiding by remember { mutableStateOf(false) }
+    var libraryGenres by remember { mutableStateOf<List<String>?>(null) }
+
+    LaunchedEffect(Unit) { libraryGenres = TunePicks.genres() }
 
     LaunchedEffect(Unit) { suggestions = runCatching { TunePicks.artists() }.getOrDefault(emptyList()) }
     LaunchedEffect(query) {
@@ -81,39 +84,47 @@ fun TuneScreen(onDismiss: () -> Unit) {
         found = runCatching { TunePicks.search(query.trim()) }.getOrDefault(emptyList())
     }
     val shown = found ?: suggestions?.let { TunePicks.withChosen(it, profile.loved + profile.avoid) }
-    val picked = profile.loved.size
+    // What was chosen earlier is read once, so a chip never moves or vanishes as it's tapped.
+    val genres = remember(libraryGenres) { libraryGenres?.let { TunePicks.withChosenGenres(it, DiscoveryTaste.profile.value.genres) } }
+    val picked = TunePicks.pickCount(profile)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
-                        Box(Modifier.weight(1f))
-                        FilterChip(avoiding, { avoiding = !avoiding }, label = { Text(if (avoiding) "Keeping away" else "Keep away") })
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
+                    Box(Modifier.weight(1f))
+                    PickChip("Artists to skip", avoiding) { avoiding = !avoiding }
+                }
+                // Heading and search scroll with the grid: held above it, large text in
+                // landscape left no room for the artists.
+                LazyVerticalGrid(
+                    GridCells.Adaptive(104.dp),
+                    Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    item(key = "heading", span = { GridItemSpan(maxLineSpan) }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                if (avoiding) "Tap artists to skip" else "Choose artists you like",
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                            Text(
+                                if (avoiding) "Mixtape won't choose them when it keeps the music going after your songs. You can still search for them and play them."
+                                else "Pick a few. When Mixtape keeps the music going after your songs, it will lean toward them.",
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            if (avoiding) "Tap artists you never want" else "Choose artists you like",
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                        Text(
-                            if (avoiding) "They won't come up in your mixes or radio." else "Pick a few and your mixes will lean toward them, with new music mixed in.",
-                            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
+                        OutlinedTextField(
+                            query, { query = it }, singleLine = true, shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Search for an artist") },
                         )
                     }
-                    OutlinedTextField(
-                        query, { query = it }, singleLine = true, shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        placeholder = { Text("Search for an artist") },
-                    )
-                    LazyVerticalGrid(
-                        GridCells.Fixed(3),
-                        Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
                         if (shown == null) {
                             item(span = { GridItemSpan(maxLineSpan) }) { Text("Finding artists…", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         } else if (shown.isEmpty()) {
@@ -135,10 +146,12 @@ fun TuneScreen(onDismiss: () -> Unit) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Genres", style = MaterialTheme.typography.titleMedium)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TunePicks.GENRES.forEach { g ->
-                                        val on = profile.genres.any { it.equals(g, true) }
-                                        FilterChip(on, { DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) } }, label = { Text(g) })
+                                if (genres == null) Text("Finding genres…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    genres.forEach { g ->
+                                        PickChip(g, profile.genres.any { it.equals(g, true) }) {
+                                            DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) }
+                                        }
                                     }
                                 }
                             }
@@ -146,28 +159,37 @@ fun TuneScreen(onDismiss: () -> Unit) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("How much new music?", style = MaterialTheme.typography.titleMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     val current = TunePicks.adventureLabel(profile.adventure)
                                     TunePicks.ADVENTURE.forEach { (label, percent) ->
-                                        FilterChip(current == label, { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } }, label = { Text(label) })
+                                        PickChip(label, current == label) { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } }
                                     }
                                 }
                             }
                         }
-                    }
                 }
-                Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
-                        .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+                Button(
+                    onClick = {
+                        onDismiss()
+                        com.opentune.data.Pills.info("Your music choices are saved")
+                    },
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 56.dp),
                 ) {
-                    Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text(if (picked == 0) "Done" else "Done · $picked picked")
-                    }
+                    Text(if (picked == 0) "Done" else com.opentune.i18n.Tr.f("Done · {0} picked", picked))
                 }
             }
         }
     }
+}
+
+/** A choice that shows it is chosen with a check mark, not by colour alone. */
+@Composable
+private fun PickChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected, onClick, label = { Text(label) }, modifier = Modifier.heightIn(min = 40.dp),
+        leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,
+    )
 }
 
 @Composable

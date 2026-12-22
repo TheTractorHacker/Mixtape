@@ -692,9 +692,9 @@ data class LibrarySettings(
  */
 @Serializable
 enum class VolumeLevel(val label: String, val summary: String, val offsetDb: Float, val maxGainDb: Float) {
-    QUIET("Quiet", "About 5 dB under YouTube's level, for quiet rooms and long listens", -5f, 3f),
-    NORMAL("Normal", "YouTube's own reference level", 0f, 3f),
-    LOUD("Loud", "About 5 dB over YouTube's level, held by a limiter so peaks don't clip", 5f, 9f),
+    QUIET("Quiet", "Quieter than usual, for quiet rooms and long listens", -5f, 3f),
+    NORMAL("Normal", "The usual level", 0f, 3f),
+    LOUD("Loud", "Louder than usual, held by a limiter so peaks don't distort", 5f, 9f),
 }
 
 /** Whose recommendations pick the songs autoplay adds. Every song still plays from YouTube Music. */

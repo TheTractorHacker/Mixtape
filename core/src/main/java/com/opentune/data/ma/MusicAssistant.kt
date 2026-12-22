@@ -362,6 +362,10 @@ object MusicAssistant {
     /** [items] with a cover borrowed from an album for each artist the server has no picture of (a few at a time). */
     suspend fun withArtistCovers(items: List<BrowseItem>): List<BrowseItem> = fillArtistCovers(items)
 
+    /** The names of the genres in the library. Servers without genres refuse the command. */
+    suspend fun genres(limit: Int = 100): List<String> =
+        items("music/genres/library_items", false, null, limit, 0, "name").mapNotNull { it.obj()["name"].string() }
+
     suspend fun albumTracks(browseId: String): List<Song> = withUri(browseId) { u ->
         call("music/albums/album_tracks", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map(::song)
     }

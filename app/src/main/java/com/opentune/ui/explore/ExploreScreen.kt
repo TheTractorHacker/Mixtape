@@ -166,7 +166,7 @@ internal fun ExploreBoard(
         }
         if (tiles.isEmpty()) {
             item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
-                MessageState(Icons.Filled.Explore, "Nothing to explore", message = "YouTube Music didn't send anything for this.")
+                MessageState(Icons.Filled.Explore, "Nothing to explore", message = "There's nothing here yet.")
             }
         }
         items(tiles, key = { it.key }) { tile ->

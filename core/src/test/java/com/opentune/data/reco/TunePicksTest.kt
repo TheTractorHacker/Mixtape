@@ -23,6 +23,20 @@ class TunePicksTest {
         assertEquals(listOf("B", "A"), out.map { it.name })
     }
 
+    @Test fun theLibrarysGenresAreOfferedAndTheBuiltInListOnlyWithoutThem() {
+        assertEquals(listOf("Punjabi", "Rock"), TunePicks.genreList(listOf(" Punjabi ", "", "Rock", "rock")))
+        assertEquals(TunePicks.GENRES, TunePicks.genreList(emptyList()))
+    }
+
+    @Test fun aChosenGenreTheLibraryLacksStaysOnOffer() {
+        assertEquals(listOf("Lofi", "Rock"), TunePicks.withChosenGenres(listOf("Rock"), listOf("rock", "Lofi")))
+    }
+
+    @Test fun doneCountsArtistsAndGenresButNotSkippedArtists() {
+        val profile = DiscoveryTaste.Profile(loved = listOf("A"), genres = listOf("Rock", "Pop"), avoid = listOf("B"))
+        assertEquals(3, TunePicks.pickCount(profile))
+    }
+
     @Test fun mixSpreadsNewThroughTheList() {
         fun s(id: String) = Song(videoId = id, title = id, artist = id, thumbnailUrl = null)
         val out = MaDiscover.mix(listOf(s("n1"), s("n2")), (1..6).map { s("f$it") }, 8).map { it.videoId }

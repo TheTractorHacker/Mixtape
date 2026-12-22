@@ -10,7 +10,10 @@ import kotlin.math.exp
  * A play that was skipped within a few seconds doesn't count.
  */
 object SpeedDial {
-    const val TITLE = "Speed dial"
+    const val TITLE = "Most played"
+
+    /** YouTube Music's name for its own shelf of the same kind, matched as it arrives. */
+    private const val YOUTUBE_TITLE = "Speed dial"
     /** Three pages of nine on Home; the full page shows the rest. */
     const val ON_HOME = 27
     private const val HALF_LIFE_DAYS = 21.0
@@ -82,5 +85,5 @@ object SpeedDial {
         (local + account).distinctBy { it.videoId ?: it.browseId ?: it.title }.take(limit)
 
     /** YouTube Music's own Speed dial shelf among Home's, if it sent one. */
-    fun isSpeedDial(title: String): Boolean = title.trim().equals(TITLE, ignoreCase = true)
+    fun isSpeedDial(title: String): Boolean = title.trim().equals(YOUTUBE_TITLE, ignoreCase = true)
 }

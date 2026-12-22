@@ -111,7 +111,7 @@ internal val SETTINGS_CATEGORIES = listOf(
     SettingsCategory(
         "library", "Home and Library", "Tabs, playlists and their covers, artist pages and what's hidden", Icons.Rounded.LibraryMusic,
         listOf(
-            "Home and tabs" to listOf("Separate Explore tab", "Speed dial", "Streaks on Home", "Wide-screen layout"),
+            "Home and tabs" to listOf("Separate Explore tab", "Most played", "Streaks on Home", "Wide-screen layout"),
             "Playlists and songs" to listOf("Playlists in Library", "Full-screen playlist covers", "Swipe songs to queue them"),
             "What's hidden" to listOf("Hide explicit content", "Hidden songs and artists"),
         ),

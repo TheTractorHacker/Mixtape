@@ -25,8 +25,8 @@ import kotlinx.coroutines.Dispatchers
 
 /** Where Search looks: your Music Assistant server, or the library kept on this phone. (ADDONS is kept only so old code compiles; it is not offered.) */
 enum class SearchSource(val label: String, val placeholder: String) {
-    YOUTUBE("Music Assistant", "Songs, albums, artists"),
-    LIBRARY("Library", "Songs, artists and albums"),
+    YOUTUBE("All music", "Songs, albums, artists"),
+    LIBRARY("On this phone", "Songs, artists and albums"),
     ADDONS("Add-ons", "Search your add-ons"),
 }
 

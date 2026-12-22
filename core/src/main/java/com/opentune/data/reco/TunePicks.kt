@@ -37,6 +37,19 @@ object TunePicks {
     suspend fun search(query: String): List<Pick> =
         MusicAssistant.search(query, 12).artists.map { Pick(it.title, it.thumbnailUrl) }.distinctBy { it.name.lowercase() }
 
+    /** The library's own genres, or [GENRES] when it has none to give. */
+    suspend fun genres(): List<String> = genreList(runCatching { MusicAssistant.genres() }.getOrDefault(emptyList()))
+
+    fun genreList(library: List<String>): List<String> =
+        library.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.ifEmpty { GENRES }
+
+    /** Genre chips, with what was chosen earlier shown first if the list doesn't carry it. */
+    fun withChosenGenres(list: List<String>, chosen: List<String>): List<String> =
+        chosen.filter { c -> list.none { it.equals(c, true) } } + list
+
+    /** How many artists and genres the listener has chosen, for the Done button. */
+    fun pickCount(profile: DiscoveryTaste.Profile): Int = profile.loved.size + profile.genres.size
+
     /** Picks, with what is already chosen shown first even if the list doesn't carry it. */
     fun withChosen(list: List<Pick>, chosen: List<String>): List<Pick> {
         val known = list.map { it.name.lowercase() }.toSet()

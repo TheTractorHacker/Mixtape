@@ -122,6 +122,7 @@ fun HomeScreen(
     val playback by AppSettings.playback.collectAsState()
     val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     var connecting by remember { mutableStateOf(false) }
+    var tuning by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val loader = rememberLoader("home:${playback.recommender.name}") { MusicRepository.home() }
     val state by loader.state.collectAsState()
     val refreshing by loader.refreshing.collectAsState()
@@ -289,6 +290,7 @@ fun HomeScreen(
         }
     }
 
+    if (tuning) com.opentune.ui.settings.TuneScreen(onDismiss = { tuning = false })
     if (connecting) com.opentune.ui.settings.MaServerDialog(onDismiss = { connecting = false }, onConnected = { loader.reload() })
 
     val page = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -306,8 +308,12 @@ fun HomeScreen(
         androidx.compose.material3.ModalBottomSheet(onDismissRequest = { historyOpen = false }) {
             // Frosted behind, like the long-press menus and the other sheets.
             com.opentune.ui.components.FrostBehind(enabled = !com.opentune.data.settings.AppSettings.ui.collectAsState().value.reduceBlur)
-            if (recents.isEmpty()) Text(com.opentune.ui.theme.tr("Your recently played songs will appear here"), Modifier.padding(24.dp))
-            else Recents(recents, ui.recentsAsGrid, actions) {
+            // The order is kept as it was on opening: a song tapped here goes to the front of
+            // the history, and the list must not move under the finger.
+            val opened = remember { recents }
+            val listed = keepOrder(opened, recents)
+            if (listed.isEmpty()) Text(com.opentune.ui.theme.tr("Your recently played songs will appear here"), Modifier.padding(24.dp))
+            else Recents(listed, ui.recentsAsGrid, actions) {
                 AppSettings.updateUi { it.copy(recentsAsGrid = !it.recentsAsGrid) }
             }
             Spacer(Modifier.height(24.dp))
@@ -424,17 +430,18 @@ fun HomeScreen(
                     } else onOpenHistory()
                 }
             }
-            item(key = "festival") { FestivalCard() }
+            // Always in the same place near the top, so it can be found again.
+            if (maServer != null) item(key = "tune") { TuneShortcut { tuning = true } }
             itemsIndexed(runtime.banners.filter { platform in it.platforms && it.id !in closedBanners }, key = { _, banner -> "remote-banner:${banner.id}" }) { _, banner ->
                 RemoteBannerCard(banner)
             }
-            // Home's top stays put: Speed dial, the daylist, Quick picks. Under it, the rows made
+            // Home's top stays put: Most played, the daylist, Quick picks. Under it, the rows made
             // for you and YouTube Music's shelves in an order of their own (see HomeLayout).
             if ("speed-dial" in on && ui.speedDial && speedDial.size >= SPEED_DIAL_MIN) item(key = "speed-dial") {
                 SpeedDialSection(speedDial,
                     strapline = feed.speedDial?.subtitle?.takeIf { it.isNotBlank() } ?: account?.name?.substringBefore(' ').orEmpty(),
                     avatarUrl = account?.thumbnailUrl, onItemClick = onItemClick, onOpenAll = onOpenSpeedDial,
-                    title = runtime.title("speed-dial", "Speed dial"))
+                    title = runtime.title("speed-dial", com.opentune.data.history.SpeedDial.TITLE))
             }
             if ("mixes" in on && daylist != null) item(key = "daylist") {
                 DaylistHero(daylist) {
@@ -528,7 +535,7 @@ fun HomeScreen(
 @Composable
 private fun Recents(songs: List<Song>, asGrid: Boolean, actions: SongActions, onToggleLayout: () -> Unit) {
     Column {
-        SectionHeader("Recents", action = {
+        SectionHeader("Recently played", action = {
             IconButton(onClick = onToggleLayout) {
                 Icon(
                     if (asGrid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
@@ -545,7 +552,7 @@ private fun Recents(songs: List<Song>, asGrid: Boolean, actions: SongActions, on
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     itemsIndexed(songs, key = { _, song -> song.videoId }) { i, song ->
-                        ItemCard(song.title, song.artist, song.thumbnailUrl, null, onClick = { actions.playAll(songs, i, false, "Recents") }, explicit = song.isExplicit == true, menu = com.opentune.ui.components.CardMenu.ForSong(song))
+                        ItemCard(song.title, song.artist, song.thumbnailUrl, null, onClick = { actions.playAll(songs, i, false, "Recently played") }, explicit = song.isExplicit == true, menu = com.opentune.ui.components.CardMenu.ForSong(song))
                     }
                 }
             } else {
@@ -562,7 +569,7 @@ private fun Recents(songs: List<Song>, asGrid: Boolean, actions: SongActions, on
                             val song = songs[i]
                             SongListItem(
                                 song = song,
-                                onClick = { actions.playAll(songs, i, false, "Recents") },
+                                onClick = { actions.playAll(songs, i, false, "Recently played") },
                                 modifier = Modifier.fillMaxWidth().height(64.dp),
                                 isCurrent = song.videoId == actions.currentVideoId,
                                 isPlaying = actions.isPlaying,
@@ -576,6 +583,37 @@ private fun Recents(songs: List<Song>, asGrid: Boolean, actions: SongActions, on
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * [opened], the list as it was first shown, in that order: what has since left [now] is
+ * dropped and each song is as [now] has it. With nothing to show at first, [now] is used.
+ */
+internal fun keepOrder(opened: List<Song>, now: List<Song>): List<Song> {
+    if (opened.isEmpty()) return now
+    val current = now.associateBy { it.videoId }
+    return opened.mapNotNull { current[it.videoId] }
+}
+
+/** The way into "Tune your music" from Home: one large card to tap. */
+@Composable
+internal fun TuneShortcut(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(scheme.secondaryContainer)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(28.dp), tint = scheme.onSecondaryContainer)
+        Column(Modifier.weight(1f)) {
+            Text("Tune your music", style = MaterialTheme.typography.titleMedium, color = scheme.onSecondaryContainer)
+            Text("Pick the artists and genres you like", style = MaterialTheme.typography.bodyMedium, color = scheme.onSecondaryContainer)
         }
     }
 }
