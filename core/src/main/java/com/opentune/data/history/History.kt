@@ -242,6 +242,11 @@ object History {
         _records.update { list -> list.map { if (it.playedAt == playedAt) it.copy(listenedMs = total) else it } }
     }
 
+    /** Marks the listen [playedAt] as made while history was paused, so it's never sent to the server. */
+    fun hold(playedAt: Long) {
+        _records.update { list -> list.map { if (it.playedAt == playedAt) it.copy(held = true) else it } }
+    }
+
     fun clear() {
         carried.clear()
         _records.value = emptyList()

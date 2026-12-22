@@ -400,6 +400,9 @@ class PlaybackService : MediaLibraryService() {
             ) { policy, account -> policy to account }.distinctUntilChanged().drop(1).collect {
                 // Never backfill time heard while paused, or report it to a different account.
                 historyGeneration++
+                // A change of the pause (or account) setting mid-song: this listen stays on this phone.
+                listenPrivate = true
+                listenRecord?.let { History.hold(it) }
                 historyWork.cancel()
                 historyWork = SupervisorJob(scope.coroutineContext[Job])
                 resetAccountSync()
@@ -813,6 +816,11 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /** Came with the phone: a sideloaded app can't pass for the car's by taking its package name. */
+    private fun isSystemApp(name: String) = runCatching {
+        packageManager.getApplicationInfo(name, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+    }.getOrDefault(false)
+
     /**
      * The session's callback, for the app's own controller and for media
      * browsers like Android Auto.
@@ -832,7 +840,8 @@ class PlaybackService : MediaLibraryService() {
             // A controller says which package it is; only its uid proves it.
             val named = packageManager.getPackagesForUid(controller.uid)?.contains(controller.packageName) == true
             val full = controller.isTrusted || controller.uid == android.os.Process.myUid() ||
-                named && (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
+                named && isSystemApp(controller.packageName) &&
+                    (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
             if (!full) {
                 Log.d(TAG, "${controller.packageName} connected with playback controls only")
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -1215,6 +1224,8 @@ class PlaybackService : MediaLibraryService() {
     private var listenedMs = 0L
     private var listenSince = -1L
     private var listenRecord: Long? = null
+    /** History was paused at some point during this listen: none of it is ever sent to the server. */
+    private var listenPrivate = false
     private var listenDuration: Long? = null
 
     private fun startListen(song: Song?, playing: Boolean) {
@@ -1229,6 +1240,7 @@ class PlaybackService : MediaLibraryService() {
         listenRecord = null
         listenDuration = exoPlayer?.duration?.takeIf { it > 0 }
         listenStartedAt = System.currentTimeMillis()
+        listenPrivate = AppSettings.playback.value.pauseListeningHistory
         scrobbled = false
         nowPlayingSent = false
         if (playing) sendNowPlaying()
@@ -1277,7 +1289,7 @@ class PlaybackService : MediaLibraryService() {
         listenRecord?.let { started ->
             History.updateListened(started, heard)
             val counted = listenSong
-            if (counted != null && !AppSettings.playback.value.pauseListeningHistory) {
+            if (counted != null && !listenPrivate && !AppSettings.playback.value.pauseListeningHistory) {
                 com.opentune.data.history.HistorySync.reportListen(counted, listenStartedAt, heard, listenDuration)
             }
         }
@@ -1328,7 +1340,7 @@ class PlaybackService : MediaLibraryService() {
             val duration = known ?: Long.MAX_VALUE
             val threshold = minOf(30_000L, duration / 2)
             if (heard >= threshold) {
-                listenRecord = History.record(song, heard, held = AppSettings.playback.value.pauseListeningHistory, server = com.opentune.data.history.HistorySync.serverKey())
+                listenRecord = History.record(song, heard, held = listenPrivate || AppSettings.playback.value.pauseListeningHistory, server = com.opentune.data.history.HistorySync.serverKey())
             }
         }
     }
