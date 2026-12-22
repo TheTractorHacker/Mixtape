@@ -96,9 +96,8 @@ import com.opentune.data.settings.DockLens
 import com.opentune.data.settings.DockMotion
 import com.opentune.ui.components.glass
 
-/** Room the chrome takes when shown, for content padding. */
-val CHROME_TAB_HEIGHT = 64.dp
-val CHROME_MINI_HEIGHT = 64.dp
+/** The widest Search gets on its own; in the dock's row it is given the row's height. */
+private val ORB_MAX = 64.dp
 
 /** Height of the one-row minimized dock, and of the capsule. */
 private val MINI_ROW = 56.dp
@@ -221,6 +220,9 @@ fun BottomChrome(
     lens: DockLens = DockLens.STRETCH,
     reduceMotion: Boolean = false,
 ) {
+    // With large text the folded bar has no room for the song's name, so it stays open.
+    @Suppress("NAME_SHADOWING")
+    val inline = inline && !isLargeText(LocalDensity.current.fontScale)
     val c = ChromeContent(
         tabs,
         selected,
@@ -343,25 +345,27 @@ private fun MinimizeChrome(
     modifier: Modifier
 ) {
     val haptics = com.opentune.ui.components.rememberHaptics()
+    val tabHeight = chromeTabHeight()
+    val miniHeight = chromeMiniHeight()
     BoxWithConstraints(modifier
         .fillMaxWidth()
         .padding(horizontal = 12.dp)) {
         val width = maxWidth
-        val fullDock = width - CHROME_TAB_HEIGHT - SEARCH_GAP
+        val fullDock = width - tabHeight - SEARCH_GAP
         val openHeight =
-            if (c.mini != null) CHROME_MINI_HEIGHT + CARD_GAP + CHROME_TAB_HEIGHT else CHROME_TAB_HEIGHT
+            if (c.mini != null) miniHeight + CARD_GAP + tabHeight else tabHeight
         Box(Modifier
             .fillMaxWidth()
             .chromeHeight(progress, openHeight, MINI_ROW)) {
-            val row = { t: Float -> lerp(CHROME_TAB_HEIGHT, MINI_ROW, t) }
+            val row = { t: Float -> lerp(tabHeight, MINI_ROW, t) }
             c.mini?.invoke(
                 false,
                 Modifier.placed(
                     progress,
                     x = { t -> lerp(0.dp, MINI_ROW + SEARCH_GAP, t) },
-                    bottom = { t -> lerp(CHROME_TAB_HEIGHT + CARD_GAP, 0.dp, t) },
+                    bottom = { t -> lerp(tabHeight + CARD_GAP, 0.dp, t) },
                     w = { t -> lerp(width, width - (MINI_ROW + SEARCH_GAP) * 2, t) },
-                    h = { t -> lerp(CHROME_MINI_HEIGHT, MINI_ROW, t) },
+                    h = { t -> lerp(miniHeight, MINI_ROW, t) },
                 ),
             )
             // The dock, contracting to the left into a circle.
@@ -411,6 +415,8 @@ private fun CapsuleChrome(
     modifier: Modifier
 ) {
     val haptics = com.opentune.ui.components.rememberHaptics()
+    val tabHeight = chromeTabHeight()
+    val miniHeight = chromeMiniHeight()
     // Each is only there while it can be seen, so nothing invisible takes a tap.
     val cardShown by remember { derivedStateOf { progress() < 0.85f } }
     val coverShown by remember { derivedStateOf { progress() > 0.6f } }
@@ -419,14 +425,14 @@ private fun CapsuleChrome(
         .fillMaxWidth()
         .padding(horizontal = 12.dp)) {
         val width = maxWidth
-        val fullDock = width - CHROME_TAB_HEIGHT - SEARCH_GAP
+        val fullDock = width - tabHeight - SEARCH_GAP
         val openHeight =
-            if (c.mini != null) CHROME_MINI_HEIGHT + CARD_GAP + CHROME_TAB_HEIGHT else CHROME_TAB_HEIGHT
+            if (c.mini != null) miniHeight + CARD_GAP + tabHeight else tabHeight
         val left = (width - CAPSULE_WIDTH) / 2
         // The capsule's far end, where the cover or Search ends up.
         val end = MINI_ROW - CAPSULE_INSET * 2
         val endX = left + CAPSULE_WIDTH - CAPSULE_INSET - end
-        val row = { t: Float -> lerp(CHROME_TAB_HEIGHT, MINI_ROW, t) }
+        val row = { t: Float -> lerp(tabHeight, MINI_ROW, t) }
         val mini = c.mini
         Box(Modifier
             .fillMaxWidth()
@@ -446,19 +452,19 @@ private fun CapsuleChrome(
                                 x = { 0.dp },
                                 bottom = row,
                                 w = { width },
-                                h = { CHROME_MINI_HEIGHT + CARD_GAP })
+                                h = { miniHeight + CARD_GAP })
                             .clipToBounds(),
                     ) {
                         mini(
                             false,
                             Modifier
                                 .fillMaxWidth()
-                                .height(CHROME_MINI_HEIGHT)
+                                .height(miniHeight)
                                 .graphicsLayer {
                                     // Straight down toward the capsule's middle, narrowing to about its width.
                                     val t = progress()
                                     translationY =
-                                        (CHROME_MINI_HEIGHT / 2 + CARD_GAP + MINI_ROW / 2).toPx() * t
+                                        (miniHeight / 2 + CARD_GAP + MINI_ROW / 2).toPx() * t
                                     val s = lerp(1f, CAPSULE_WIDTH / width, t.coerceIn(0f, 1f))
                                     scaleX = s
                                     scaleY = s
@@ -469,7 +475,7 @@ private fun CapsuleChrome(
                 }
                 // Search keeps to the closing edge, shrinking and fading.
                 if (searchShown) {
-                    val orb = { t: Float -> lerp(CHROME_TAB_HEIGHT, CHROME_TAB_HEIGHT * 0.6f, t) }
+                    val orb = { t: Float -> lerp(tabHeight, tabHeight * 0.6f, t) }
                     SearchOrb(
                         c.searchSelected,
                         Modifier
@@ -477,7 +483,7 @@ private fun CapsuleChrome(
                                 progress,
                                 x = { t ->
                                     lerp(
-                                        width - CHROME_TAB_HEIGHT,
+                                        width - tabHeight,
                                         left + CAPSULE_WIDTH + SEARCH_GAP,
                                         t
                                     )
@@ -499,17 +505,17 @@ private fun CapsuleChrome(
                     x = { t -> lerp(0.dp, left, t) },
                     bottom = { 0.dp },
                     w = { t -> lerp(fullDock, CAPSULE_WIDTH, t) },
-                    h = { t -> lerp(CHROME_TAB_HEIGHT, MINI_ROW, t) },
+                    h = { t -> lerp(tabHeight, MINI_ROW, t) },
                 ),
             )
             if (mini == null) {
                 // Nothing playing: Search itself settles into the capsule's end.
-                val orb = { t: Float -> lerp(CHROME_TAB_HEIGHT, end, t) }
+                val orb = { t: Float -> lerp(tabHeight, end, t) }
                 SearchOrb(
                     c.searchSelected,
                     Modifier.placed(
                         progress,
-                        x = { t -> lerp(width - CHROME_TAB_HEIGHT, endX, t) },
+                        x = { t -> lerp(width - tabHeight, endX, t) },
                         bottom = { t -> lerp(0.dp, CAPSULE_INSET, t) },
                         w = orb,
                         h = orb
@@ -555,6 +561,8 @@ private fun SinkChrome(
     modifier: Modifier
 ) {
     val haptics = com.opentune.ui.components.rememberHaptics()
+    val tabHeight = chromeTabHeight()
+    val miniHeight = chromeMiniHeight()
     val blur = !AppSettings.ui.collectAsState().value.reduceBlur
     // Gone from the layout once it's out of sight, so it can't take a tap.
     val dockShown by remember { derivedStateOf { progress() < SINK_GONE } }
@@ -564,8 +572,8 @@ private fun SinkChrome(
         .padding(horizontal = 12.dp)) {
         val width = maxWidth
         val openHeight =
-            if (c.mini != null) CHROME_MINI_HEIGHT + CARD_GAP + CHROME_TAB_HEIGHT else CHROME_TAB_HEIGHT
-        val foldedHeight = if (c.mini != null) CHROME_MINI_HEIGHT else MINI_ROW
+            if (c.mini != null) miniHeight + CARD_GAP + tabHeight else tabHeight
+        val foldedHeight = if (c.mini != null) miniHeight else MINI_ROW
         Box(Modifier
             .fillMaxWidth()
             .chromeHeight(progress, openHeight, foldedHeight)) {
@@ -575,7 +583,7 @@ private fun SinkChrome(
                         .align(Alignment.BottomCenter)
                         .layout { measurable, constraints ->
                             val room = SINK_ROOM.roundToPx()
-                            val h = CHROME_TAB_HEIGHT.roundToPx()
+                            val h = tabHeight.roundToPx()
                             val placeable = measurable.measure(
                                 Constraints.fixed(
                                     constraints.maxWidth + room * 2,
@@ -600,7 +608,7 @@ private fun SinkChrome(
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                         DockPill(
                             c,
-                            width - CHROME_TAB_HEIGHT - SEARCH_GAP,
+                            width - tabHeight - SEARCH_GAP,
                             inline,
                             { 0f },
                             anchor = MINI_ROW / 2,
@@ -625,7 +633,7 @@ private fun SinkChrome(
                 mini(
                     false,
                     Modifier
-                        .placed(progress, x = { 0.dp }, bottom = { t -> lerp(CHROME_TAB_HEIGHT + CARD_GAP, 0.dp, t) }, w = { width }, h = { CHROME_MINI_HEIGHT })
+                        .placed(progress, x = { 0.dp }, bottom = { t -> lerp(tabHeight + CARD_GAP, 0.dp, t) }, w = { width }, h = { miniHeight })
                         .zIndex(if (com.opentune.ui.components.PlayerMorph.miniDismiss > 0f) -1f else 0f),
                 )
             } else if (buttonShown) {
@@ -944,6 +952,7 @@ internal fun DockItem(
             fontWeight = FontWeight.SemiBold,
             color = fg,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(top = 2.dp)
                 .graphicsLayer {
@@ -977,7 +986,7 @@ internal fun SearchOrb(selected: Boolean, modifier: Modifier = Modifier, onLongP
     )
     Box(
         modifier
-            .sizeIn(maxWidth = CHROME_TAB_HEIGHT, maxHeight = CHROME_TAB_HEIGHT)
+            .sizeIn(maxWidth = ORB_MAX, maxHeight = ORB_MAX)
             .aspectRatio(1f)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .dockShadow(CircleShape)

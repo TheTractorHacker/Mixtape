@@ -661,11 +661,11 @@ fun SkipGlyph(forward: Boolean, rolls: Int, color: Color, animate: Boolean, modi
 
 private fun DrawScope.drawArrows(t: Float, color: Color) {
     val w = size.minDimension
-    val head = 0.42f * w
-    val height = 0.6f * w
+    val head = 0.56f * w
+    val height = 0.64f * w
+    val bar = 0.12f * w
     val cy = size.height / 2f
-    val start = (size.width - 2 * head) / 2f
-    val shift = t * head
+    val start = (size.width - head - bar) / 2f
     val stroke = Stroke(width = w * 0.06f, join = StrokeJoin.Round)
     fun arrow(left: Float, scale: Float, alpha: Float) {
         if (scale <= 0.01f || alpha <= 0.01f) return
@@ -687,8 +687,13 @@ private fun DrawScope.drawArrows(t: Float, color: Color) {
     }
     // The new one grows in at the back.
     arrow(start, t, t)
-    // The back one moves up to the front.
-    arrow(start + shift, 1f, 1f)
-    // The front one is pushed on ahead of it, shrinking as it goes.
-    arrow(start + head + shift, 1f - t, 1f - t)
+    // The old one is pushed into the bar, shrinking as it goes.
+    arrow(start + t * head, 1f - t, 1f - t)
+    // The bar that makes it "skip" rather than "wind on".
+    drawRoundRect(
+        color,
+        topLeft = androidx.compose.ui.geometry.Offset(start + head, cy - height / 2f - w * 0.03f),
+        size = androidx.compose.ui.geometry.Size(bar, height + w * 0.06f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.03f),
+    )
 }
