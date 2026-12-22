@@ -58,7 +58,8 @@ class MaStreamDataSource(private val onDamaged: (String) -> Unit = {}) : BaseDat
         this.songId = songId
         transferInitializing(dataSpec)
         val mediaUri = MusicAssistant.uriOf(songId)
-        val durationMs = durationOf(songId)
+        // The first thing asked of the server, so an outage usually shows here: it has to say so, or playback skips on.
+        val durationMs = try { durationOf(songId) } catch (e: Exception) { throw unreachable(e) }
         val dataBytes = (durationMs * MaPlayback.BYTES_PER_SECOND / 1000).coerceAtLeast(0) and 3L.inv()
         header = wavHeader(dataBytes)
         val total = header.size + dataBytes
