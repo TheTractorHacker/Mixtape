@@ -205,13 +205,13 @@ fun MaSignInFields(state: MaSignInState, onDone: () -> Unit, modifier: Modifier 
         if (state.address.trim().startsWith("http://", ignoreCase = true)) {
             Hint("This address uses http, so what you type travels unencrypted. Only use it at home or over your VPN.")
         }
-        AlternateAddress(state)
+        AlternateAddress(state, done)
     }
 }
 
-/** The second, "away from home" address, folded away until asked for. */
+/** The second, "away from home" address, folded away until asked for. Its Done signs in, like the other fields'. */
 @Composable
-private fun AlternateAddress(state: MaSignInState) {
+private fun AlternateAddress(state: MaSignInState, done: KeyboardActions) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { state.showAlternate = !state.showAlternate }, enabled = !state.busy) {
             Icon(if (state.showAlternate) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
@@ -226,6 +226,7 @@ private fun AlternateAddress(state: MaSignInState) {
                     singleLine = true,
                     enabled = !state.busy,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    keyboardActions = done,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Hint("For a server you reach differently away from home, such as a VPN address. Mixtape uses whichever one answers.")

@@ -76,12 +76,14 @@ fun WelcomeScreen(onDone: () -> Unit) {
 
     LaunchedEffect(state.error) { if (state.error != null) errorView.bringIntoView() }
 
+    // The whole width scrolls, not just the centred column, so a swipe in the side margins (landscape, tablets) works too.
     Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding(),
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()
+            .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
-            Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
+            Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Spacer(Modifier.height(16.dp))
@@ -94,9 +96,11 @@ fun WelcomeScreen(onDone: () -> Unit) {
             MaSignInFields(state, onDone = ::signIn, modifier = Modifier.fillMaxWidth())
             Column(Modifier.fillMaxWidth().bringIntoViewRequester(errorView), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MaSignInError(state, Modifier.fillMaxWidth())
+                // Stays in full colour while signing in, so the spinner reads as "working" rather than greyed out;
+                // signIn() ignores a second tap.
                 Button(
                     onClick = ::signIn,
-                    enabled = state.canSubmit,
+                    enabled = state.canSubmit || state.busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
