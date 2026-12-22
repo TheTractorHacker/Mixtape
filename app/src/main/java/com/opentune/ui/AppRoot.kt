@@ -364,6 +364,7 @@ fun AppRoot(vm: PlayerViewModel) {
         spotify = { nav.navigate("spotify-playlists") },
         smart = { id -> nav.navigate("smart/${Uri.encode(id)}") },
         newSmart = { nav.navigate("smart-edit") },
+        allMusic = { kind -> nav.navigate("library-all/${kind.name}") },
     ) }
     val serverNav = remember(nav) {
         ServerNav(
@@ -712,6 +713,11 @@ fun AppRoot(vm: PlayerViewModel) {
                         page("downloads") { DownloadsScreen(content, actions, onBack = { nav.popBackStack() }, onOpenList = { id -> nav.navigate("downloaded/${Uri.encode(id)}") }) }
                         page("downloaded/{id}", listOf(navArgument("id") { type = NavType.StringType })) { e ->
                             com.opentune.ui.library.DownloadedListScreen(e.arguments?.getString("id").orEmpty(), content, actions, onBack = { nav.popBackStack() })
+                        }
+                        page("library-all/{kind}", listOf(navArgument("kind") { type = NavType.StringType })) { e ->
+                            val kind = com.opentune.data.ma.MusicAssistant.LibraryKind.entries.firstOrNull { it.name == e.arguments?.getString("kind") }
+                                ?: com.opentune.data.ma.MusicAssistant.LibraryKind.SONGS
+                            com.opentune.ui.library.LibraryAllScreen(kind, content, actions, libraryNav, onBack = { nav.popBackStack() })
                         }
                         page("playlists") { com.opentune.ui.library.AllPlaylistsScreen(content, libraryNav, onBack = { nav.popBackStack() }) }
                         page("spotify-playlists") { com.opentune.ui.library.AllPlaylistsScreen(content, libraryNav, onBack = { nav.popBackStack() }, spotify = true) }

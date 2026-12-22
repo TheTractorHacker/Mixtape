@@ -327,6 +327,41 @@ object MusicAssistant {
     suspend fun playlists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/playlists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.PLAYLIST) }
 
+    /** What a full A to Z list of the library holds. */
+    enum class LibraryKind(internal val api: String) { SONGS("tracks"), ALBUMS("albums"), ARTISTS("artists") }
+
+    /**
+     * One line of a full library list: a song for [LibraryKind.SONGS], else an album or artist, with
+     * the name and the sort name the server may order the list by (letter jumping needs to know which).
+     */
+    data class LibraryEntry(val name: String, val sortName: String?, val song: Song? = null, val item: BrowseItem? = null)
+
+    /** [limit] of the library's songs, albums or artists from [offset], A to Z, optionally only those matching [search]. */
+    suspend fun libraryPage(kind: LibraryKind, search: String?, limit: Int, offset: Int): List<LibraryEntry> =
+        items("music/${kind.api}/library_items", false, search, limit, offset, "name").map { e ->
+            val o = e.obj()
+            val name = o["name"].string().orEmpty()
+            val sortName = o["sort_name"].string()
+            when (kind) {
+                LibraryKind.SONGS -> LibraryEntry(name, sortName, song = song(e))
+                LibraryKind.ALBUMS -> LibraryEntry(name, sortName, item = browse(e, BrowseType.ALBUM))
+                LibraryKind.ARTISTS -> LibraryEntry(name, sortName, item = browse(e, BrowseType.ARTIST))
+            }
+        }
+
+    /** How many songs, albums or artists the library holds, or null when the server can't say. */
+    suspend fun libraryCount(kind: LibraryKind): Int? = try {
+        call("music/${kind.api}/count", buildJsonObject {}).int()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "count failed", e)
+        null
+    }
+
+    /** [items] with a cover borrowed from an album for each artist the server has no picture of (a few at a time). */
+    suspend fun withArtistCovers(items: List<BrowseItem>): List<BrowseItem> = fillArtistCovers(items)
+
     suspend fun albumTracks(browseId: String): List<Song> = withUri(browseId) { u ->
         call("music/albums/album_tracks", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map(::song)
     }
