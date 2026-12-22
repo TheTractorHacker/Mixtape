@@ -156,7 +156,7 @@ private fun PlayerColumn(song: Song, st: Player.State, onClose: () -> Unit, onOp
                 else Icon(if (st.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (st.playing) "Pause" else "Play", tint = on, modifier = Modifier.size(56.dp))
             }
             Spacer(Modifier.size(18.dp))
-            IconButton({ player.next() }, Modifier.size(64.dp), enabled = st.index + 1 < st.queue.size || st.repeat == Repeat.ALL) { Icon(Icons.Rounded.FastForward, "Next", tint = on, modifier = Modifier.size(44.dp)) }
+            IconButton({ player.next() }, Modifier.size(64.dp), enabled = st.current != null) { Icon(Icons.Rounded.FastForward, "Next", tint = on, modifier = Modifier.size(44.dp)) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.VolumeUp, null, tint = dim, modifier = Modifier.size(18.dp))

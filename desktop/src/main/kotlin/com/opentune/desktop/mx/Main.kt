@@ -61,7 +61,11 @@ fun main(args: Array<String>) {
 }
 
 internal object MaPlaybackShutdown {
-    fun release() { runCatching { com.opentune.data.ma.MaPlayback.release() } }
+    /** Stops the server streaming to this computer and closes the connection; the window doesn't wait more than a few seconds on it. */
+    fun release() {
+        val t = Thread({ runCatching { com.opentune.data.ma.MaPlayback.release() } }, "mixtape-release").apply { isDaemon = true; start() }
+        t.join(4_000)
+    }
 }
 
 /**

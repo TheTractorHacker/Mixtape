@@ -286,7 +286,7 @@ private fun TransportBar(nav: Nav, st: Player.State, onNowPlaying: () -> Unit, o
                 if (st.loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.background)
                 else Icon(if (st.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (st.playing) "Pause" else "Play", tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(26.dp))
             }
-            IconButton({ player.next() }, enabled = song != null && (st.index + 1 < st.queue.size || st.repeat == Repeat.ALL)) { Icon(Icons.Rounded.SkipNext, "Next", tint = on) }
+            IconButton({ player.next() }, enabled = song != null) { Icon(Icons.Rounded.SkipNext, "Next", tint = on) }
             IconButton({ player.cycleRepeat() }) {
                 Icon(if (st.repeat == Repeat.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", tint = if (st.repeat != Repeat.OFF) MaterialTheme.colorScheme.primary else dim)
             }
