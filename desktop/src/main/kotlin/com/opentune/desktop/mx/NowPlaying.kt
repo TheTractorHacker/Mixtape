@@ -22,8 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bedtime
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -149,14 +149,14 @@ private fun PlayerColumn(song: Song, st: Player.State, onClose: () -> Unit, onOp
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ player.previous() }, Modifier.size(64.dp)) { Icon(Icons.Rounded.FastRewind, "Previous", tint = on, modifier = Modifier.size(44.dp)) }
+            IconButton({ player.previous() }, Modifier.size(64.dp)) { Icon(Icons.Rounded.SkipPrevious, "Previous", tint = on, modifier = Modifier.size(44.dp)) }
             Spacer(Modifier.size(18.dp))
             Box(Modifier.size(64.dp).clip(CircleShape).clickable { player.toggle() }, contentAlignment = Alignment.Center) {
                 if (st.loading) CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp, color = on)
                 else Icon(if (st.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (st.playing) "Pause" else "Play", tint = on, modifier = Modifier.size(56.dp))
             }
             Spacer(Modifier.size(18.dp))
-            IconButton({ player.next() }, Modifier.size(64.dp), enabled = st.current != null) { Icon(Icons.Rounded.FastForward, "Next", tint = on, modifier = Modifier.size(44.dp)) }
+            IconButton({ player.next() }, Modifier.size(64.dp), enabled = st.current != null) { Icon(Icons.Rounded.SkipNext, "Next", tint = on, modifier = Modifier.size(44.dp)) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.VolumeUp, null, tint = dim, modifier = Modifier.size(18.dp))

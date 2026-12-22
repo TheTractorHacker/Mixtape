@@ -45,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,7 @@ import com.opentune.data.model.CARD_ART_PX
 import com.opentune.data.model.ShelfItem
 import com.opentune.data.model.artworkAt
 import com.opentune.ui.cardMenu
+import com.opentune.ui.isLargeText
 import com.opentune.ui.components.Artwork
 import com.opentune.ui.components.CardMenu
 import com.opentune.ui.components.CollectionContextMenu
@@ -73,8 +76,9 @@ object SpeedDialItems {
 
 /**
  * Speed dial, as in YouTube Music: the songs, albums, playlists and artists
- * played most, three rows of three to a page, a swipe apart. The header
- * opens them all on a page of their own.
+ * played most, a page of rows a swipe apart (three by three on a phone at
+ * the usual text size; see [speedDialColumns]). The header opens them all on
+ * a page of their own.
  */
 @Composable
 internal fun SpeedDialSection(
@@ -88,7 +92,13 @@ internal fun SpeedDialSection(
 ) {
     val shown = items.take(SpeedDial.ON_HOME)
     if (shown.isEmpty()) return
-    val pageCount = (shown.size + PER_PAGE - 1) / PER_PAGE
+    val fontScale = LocalDensity.current.fontScale
+    val screenHeight = LocalConfiguration.current.screenHeightDp
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = speedDialColumns(maxWidth.value, fontScale)
+    val rowsPerPage = speedDialRows(screenHeight, fontScale)
+    val perPage = columns * rowsPerPage
+    val pageCount = (shown.size + perPage - 1) / perPage
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         Row(
             Modifier.fillMaxWidth().clickable(onClickLabel = "Show all", onClick = onOpenAll).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -100,17 +110,17 @@ internal fun SpeedDialSection(
                 if (strapline.isNotBlank()) {
                     Text(com.opentune.ui.theme.tr(strapline).uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2)
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Show all", Modifier.size(28.dp))
         }
         val pager = rememberPagerState(pageCount = { pageCount })
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            val tile = (maxWidth - SIDE * 2 - GAP * 2) / 3
+            val tile = (maxWidth - SIDE * 2 - GAP * (columns - 1)) / columns
             // Reserve only occupied rows. A short page must not leave two blank rows
             // between Speed dial and Quick picks; ease the height when paging.
-            val visibleCount = (shown.size - pager.currentPage * PER_PAGE).coerceIn(1, PER_PAGE)
-            val rows = (visibleCount + 2) / 3
+            val visibleCount = (shown.size - pager.currentPage * perPage).coerceIn(1, perPage)
+            val rows = (visibleCount + columns - 1) / columns
             val pageHeight by animateDpAsState(tile * rows + GAP * (rows - 1), label = "speed-dial-height")
             HorizontalPager(
                 state = pager,
@@ -120,11 +130,11 @@ internal fun SpeedDialSection(
                 verticalAlignment = Alignment.Top,
             ) { page ->
                 Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                    val pageItems = (shown.size - page * PER_PAGE).coerceIn(0, PER_PAGE)
-                    for (row in 0 until (pageItems + 2) / 3) {
+                    val pageItems = (shown.size - page * perPage).coerceIn(0, perPage)
+                    for (row in 0 until (pageItems + columns - 1) / columns) {
                         Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
-                            for (column in 0 until 3) {
-                                val item = shown.getOrNull(page * PER_PAGE + row * 3 + column)
+                            for (column in 0 until columns) {
+                                val item = shown.getOrNull(page * perPage + row * columns + column)
                                 if (item != null) SpeedDialTile(item, { onItemClick(item) }, Modifier.size(tile))
                                 else Spacer(Modifier.size(tile))
                             }
@@ -145,6 +155,25 @@ internal fun SpeedDialSection(
             }
         }
     }
+    }
+}
+
+/**
+ * Tiles to a row in [widthDp]: three on a phone, two with large text so a name
+ * still reads, and more on a wide window rather than huge ones.
+ */
+internal fun speedDialColumns(widthDp: Float, fontScale: Float): Int {
+    val least = if (isLargeText(fontScale)) 2 else 3
+    if (widthDp < 600f) return least
+    val tile = 140f * fontScale.coerceIn(1f, 1.5f)
+    return ((widthDp - 32f + 8f) / (tile + 8f)).toInt().coerceAtLeast(least)
+}
+
+/** Rows to a page: three, fewer on a short window (a phone on its side). */
+internal fun speedDialRows(screenHeightDp: Int, fontScale: Float): Int = when {
+    screenHeightDp >= 560 -> 3
+    isLargeText(fontScale) -> 1
+    else -> 2
 }
 
 /** One square: the cover edge to edge (an artist's photo round), its name over a shade at the foot. */
@@ -208,7 +237,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SpeedDialTileFace(item: 
             color = Color.White,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -217,7 +246,7 @@ private fun androidx.compose.foundation.layout.BoxScope.SpeedDialTileFace(item: 
     }
 }
 
-/** Every Speed dial pick, four to a row, each with its kind and artist under it. */
+/** Every Speed dial pick, four to a row (two with large text on a phone), each with its kind and artist under it. */
 @Composable
 fun SpeedDialScreen(contentPadding: PaddingValues, onItemClick: (ShelfItem) -> Unit, onBack: () -> Unit) {
     // Opened again after Android closed the app in the background, Home hasn't set them
@@ -227,9 +256,11 @@ fun SpeedDialScreen(contentPadding: PaddingValues, onItemClick: (ShelfItem) -> U
     val hearted by com.opentune.data.library.LibraryStore.liked.collectAsState()
     val local = remember(records, plays, hearted) { SpeedDial.fromHistory(records, collections = plays, liked = hearted.mapTo(HashSet()) { it.videoId }) }
     val items = SpeedDial.personalized(local, SpeedDialItems.items)
+    val large = isLargeText(LocalDensity.current.fontScale)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = (maxWidth - 16.dp) / 4
-        LazyVerticalGrid(GridCells.Fixed(4), contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
+        val columns = if (large && maxWidth < 600.dp) 2 else 4
+        val width = (maxWidth - 16.dp) / columns
+        LazyVerticalGrid(GridCells.Fixed(columns), contentPadding = contentPadding, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { PageHeader(com.opentune.ui.theme.tr(SpeedDial.TITLE), onBack = onBack) }
             itemsIndexed(items, key = { i, item -> "$i:${item.videoId ?: item.browseId}" }) { _, item ->
                 ItemCard(
@@ -244,6 +275,5 @@ fun SpeedDialScreen(contentPadding: PaddingValues, onItemClick: (ShelfItem) -> U
     }
 }
 
-private const val PER_PAGE = 9
 private val SIDE = 16.dp
 private val GAP = 8.dp

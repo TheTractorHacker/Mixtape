@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -54,13 +55,9 @@ import com.opentune.ui.components.Haptics
 import com.opentune.ui.components.glass
 import com.opentune.ui.components.rememberHaptics
 
-/** How wide the rail's glass is. */
-private val RAIL_WIDTH = 72.dp
-/** Each tab's height in the rail, and the least it shrinks to on a short window. */
+/** Each tab's height in the rail at the usual text size, and the least it shrinks to on a short window. */
 private val RAIL_SLOT = 64.dp
 private val RAIL_SLOT_MIN = 44.dp
-/** Below this the tabs drop their names and keep the icons. */
-private val RAIL_SLOT_NAMED = 56.dp
 private val RAIL_GAP = 12.dp
 /** Space between the side chrome and the screen's edge, and between it and the page. */
 private val SIDE_MARGIN = 12.dp
@@ -69,8 +66,15 @@ private val SIDE_MARGIN = 12.dp
 val PANE_WIDTH = 380.dp
 private val STRIP_WIDTH = 72.dp
 
+/** How wide the rail's glass is: wider with large text. */
+@Composable
+private fun railWidth(): Dp = with(LocalDensity.current) {
+    railWidthDp(MaterialTheme.typography.labelMedium.fontSize.toDp().value).dp
+}
+
 /** Room the rail takes from the page's start, insets aside. */
-val RAIL_GUTTER = SIDE_MARGIN + RAIL_WIDTH + SIDE_MARGIN
+@Composable
+fun railGutter(): Dp = SIDE_MARGIN + railWidth() + SIDE_MARGIN
 /** Room the docked player or its strip takes from the page's end, insets aside. */
 val PANE_GUTTER = SIDE_MARGIN + PANE_WIDTH + SIDE_MARGIN
 val STRIP_GUTTER = SIDE_MARGIN + STRIP_WIDTH + SIDE_MARGIN
@@ -95,18 +99,22 @@ fun NavRail(
 ) {
     val haptics = rememberHaptics()
     val ink = dockInk()
+    val railWidth = railWidth()
+    val label = lineDp(MaterialTheme.typography.labelMedium).dp
+    val tabHeight = chromeTabHeight()
     BoxWithConstraints(
         modifier
             .fillMaxHeight()
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
             .padding(horizontal = SIDE_MARGIN, vertical = 8.dp)
-            .width(RAIL_WIDTH),
+            .width(railWidth),
         contentAlignment = Alignment.Center,
     ) {
         // A phone on its side is short: the tabs squeeze before anything spills.
-        val room = maxHeight - CHROME_TAB_HEIGHT - RAIL_GAP - DOCK_INSET * 2
-        val slot = (room / tabs.size).coerceIn(RAIL_SLOT_MIN, RAIL_SLOT)
-        val named = slot >= RAIL_SLOT_NAMED
+        val room = maxHeight - 64.dp - RAIL_GAP - DOCK_INSET * 2
+        val slot = (room / tabs.size).coerceIn(RAIL_SLOT_MIN, maxOf(RAIL_SLOT, tabHeight))
+        // Too short for icon and name both, the tabs keep the icons.
+        val named = slot >= label + 40.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(RAIL_GAP)) {
             SearchOrb(searchSelected) {
                 if (!searchSelected) haptics.tick()
@@ -114,7 +122,7 @@ fun NavRail(
             }
             Box(
                 Modifier
-                    .width(RAIL_WIDTH)
+                    .width(railWidth)
                     .height(slot * tabs.size + DOCK_INSET * 2)
                     .dockShadow(DOCK_SHAPE)
                     .glass(DOCK_SHAPE, tint = ink.film ?: MaterialTheme.colorScheme.surfaceContainerHigh)

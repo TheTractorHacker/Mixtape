@@ -446,16 +446,20 @@ fun AppRoot(vm: PlayerViewModel) {
     // brings the full player back, as it was left.
     LaunchedEffect(layout.sidePlayer) { if (layout.sidePlayer && playerOpen) paneCollapsed = false }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val miniHeight = chromeMiniHeight()
+    val tabHeight = chromeTabHeight()
+    val miniBarMaxWidth = miniBarMaxWidthDp(window.height.value.toInt(), androidx.compose.ui.platform.LocalDensity.current.fontScale)
     val content = if (layout.nav == NavChrome.DOCK) {
-        PaddingValues(bottom = navInset + CHROME_TAB_HEIGHT + 24.dp + if (song != null) CHROME_MINI_HEIGHT + 8.dp else 0.dp)
+        PaddingValues(bottom = navInset + tabHeight + 24.dp + if (song != null) miniHeight + 8.dp else 0.dp)
     } else {
-        PaddingValues(bottom = navInset + 16.dp + if (layout.nowPlaying == NowPlaying.BAR) CHROME_MINI_HEIGHT + 12.dp else 0.dp)
+        PaddingValues(bottom = navInset + 16.dp + if (layout.nowPlaying == NowPlaying.BAR) miniHeight + 12.dp else 0.dp)
     }
     // Room the rail and the docked player take beside the pages, eased as
     // the pane folds and unfolds.
     val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
     val safe = WindowInsets.safeDrawing.asPaddingValues()
-    val startGutter = if (layout.nav == NavChrome.RAIL && chromeRoute) RAIL_GUTTER + safe.calculateStartPadding(direction) else 0.dp
+    val railRoom = railGutter()
+    val startGutter = if (layout.nav == NavChrome.RAIL && chromeRoute) railRoom + safe.calculateStartPadding(direction) else 0.dp
     val endGutterTarget = when {
         !chromeRoute -> 0.dp
         layout.nowPlaying == NowPlaying.PANE -> PANE_GUTTER + safe.calculateEndPadding(direction)
@@ -888,10 +892,12 @@ fun AppRoot(vm: PlayerViewModel) {
                     Column(
                         Modifier.align(Alignment.BottomCenter).then(pageArea).fillMaxWidth()
                             .navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                        horizontalAlignment = Alignment.End,
                     ) {
                         starCard()
                         if (layout.nowPlaying == NowPlaying.BAR) {
-                            MiniPlayerBar(vm, onExpand = { openPlayer(false) }, modifier = Modifier.fillMaxWidth().height(CHROME_MINI_HEIGHT))
+                            val narrow = miniBarMaxWidth?.let { Modifier.widthIn(max = it.dp) } ?: Modifier
+                            MiniPlayerBar(vm, onExpand = { openPlayer(false) }, modifier = narrow.fillMaxWidth().height(miniHeight))
                         }
                     }
                 }

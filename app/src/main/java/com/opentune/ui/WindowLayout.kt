@@ -46,6 +46,17 @@ data class AppLayout(
     val sidePlayer: Boolean get() = nowPlaying == NowPlaying.PANE || nowPlaying == NowPlaying.STRIP
 }
 
+/**
+ * The widest the mini player along the bottom gets. On a short window (a phone on
+ * its side) it keeps to the end corner, leaving the middle of the page in view;
+ * null lets it run the width of the page.
+ */
+fun miniBarMaxWidthDp(heightDp: Int, fontScale: Float): Int? = when {
+    heightDp >= SIDE_PLAYER_MIN_HEIGHT_DP -> null
+    isLargeText(fontScale) -> 440
+    else -> 360
+}
+
 /** Below this height the docked player has no room for its cover over the controls: phones on their side. */
 const val SIDE_PLAYER_MIN_HEIGHT_DP = 560
 
