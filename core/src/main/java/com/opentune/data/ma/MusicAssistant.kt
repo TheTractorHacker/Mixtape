@@ -56,6 +56,9 @@ object MusicAssistant {
     private const val TAG = "MusicAssistant"
     private const val K_URL = "url"
     private const val K_ALT = "url_alt"
+    // The addresses last connected to, kept through Disconnect (they aren't secret) so signing in again starts from them.
+    private const val K_LAST_URL = "last_url"
+    private const val K_LAST_ALT = "last_url_alt"
     private const val K_TOKEN = "token"
     private const val K_SERVER_ID = "server_id"
     private const val K_CLIENT = "client_id"
@@ -79,6 +82,12 @@ object MusicAssistant {
 
     /** The saved second address, for the connect dialog. */
     fun savedAlternate(): String? = store?.get(K_ALT)
+
+    /** The address in use, else the one last connected to (it outlives Disconnect), to prefill sign-in. */
+    fun lastAddress(): String? = _server.value?.url ?: store?.get(K_LAST_URL)
+
+    /** The second address in use, else the one last saved with [lastAddress]. */
+    fun lastAlternate(): String? = _server.value?.alternate ?: store?.get(K_ALT) ?: store?.get(K_LAST_ALT)
 
     private val reselectScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
     private var reselectJob: kotlinx.coroutines.Job? = null
@@ -174,7 +183,7 @@ object MusicAssistant {
             val clean = token.trim()
             require(clean.isNotEmpty()) { "Paste the long-lived token from Music Assistant" }
             val candidates = baseUrls(address)
-            require(candidates.isNotEmpty()) { "That doesn't look like a server address" }
+            if (candidates.isEmpty()) throw BadAddressException()
             var last: Throwable? = null
             // Never fall back from an encrypted address to a plain one: the token would travel unencrypted.
             val second = baseUrls(alternate).firstOrNull()?.takeUnless { candidates.first().startsWith("https://") && it.startsWith("http://") }
@@ -188,12 +197,12 @@ object MusicAssistant {
             val order = if (second != null && second != primary && primaryId == null) listOf(second, primary)
             else listOf(primary) + listOfNotNull(second?.takeIf { it != primary })
             val failures = mutableListOf<String>()
+            val tried = mutableListOf<Throwable>()
             for (base in order) {
                 val other = if (base == primary) second?.takeIf { it != primary } else primary
                 val attempt = runCatching {
-                    val info = rawGet("$base/info")
-                    val obj = json.parseToJsonElement(info).jsonObject
-                    if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
+                    val obj = infoAt(base)
+                    if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw NotMusicAssistantException()
                     val id = obj["server_id"].string()
                     if (keeping && id != saved?.serverId) throw IOException("A different server from the saved one: sign in or paste its token")
                     if (keeping && saved?.url?.startsWith("https://") == true && base.startsWith("http://")) {
@@ -214,16 +223,19 @@ object MusicAssistant {
                 }
                 attempt.onSuccess { s ->
                     store?.put(K_URL, s.url); store?.put(K_TOKEN, s.token); store?.put(K_SERVER_ID, s.serverId); store?.put(K_ALT, s.alternate)
+                    store?.put(K_LAST_URL, s.url); store?.put(K_LAST_ALT, s.alternate)
                     _server.value = s
                     MaPlayback.warmUp()
                     onConnected?.invoke()
                     return@runCatching s
                 }
+                attempt.exceptionOrNull()?.let { tried += it }
                 last = attempt.exceptionOrNull()
                 failures += "$base: ${last?.message?.substringBefore(" from /")?.take(120)}"
             }
-            // With two addresses, say what went wrong with each one.
-            throw if (failures.size > 1) IOException(failures.joinToString("\n")) else last ?: IOException("Couldn't reach the server")
+            // With two addresses, say what went wrong with each one; each failure stays attached, so it can be explained.
+            throw if (failures.size > 1) IOException(failures.joinToString("\n")).also { e -> tried.forEach(e::addSuppressed) }
+            else last ?: IOException("Couldn't reach the server")
         }
     }
 
@@ -248,7 +260,7 @@ object MusicAssistant {
      */
     private suspend fun obtainToken(address: String, alternate: String, refused: String, login: (String) -> JsonElement): Result<Server> = withContext(Dispatchers.IO) {
         runCatching {
-            val primary = baseUrls(address).firstOrNull() ?: throw IOException("That doesn't look like a server address")
+            val primary = baseUrls(address).firstOrNull() ?: throw BadAddressException()
             // A password or code goes to the address typed in the first box and nowhere else: there is no saved
             // server to prove a second address is the same one. (The token it yields is then checked against both.)
             val order = listOf(primary)
@@ -256,11 +268,12 @@ object MusicAssistant {
             var last: Throwable? = null
             for (base in order) {
                 val attempt = runCatching {
-                    val obj = json.parseToJsonElement(rawGet("$base/info")).jsonObject
-                    if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw IOException("That isn't a Music Assistant server")
-                    val result = login(base).obj()
-                    if (result["success"].bool() == false) throw IOException(result["error"].string()?.takeIf { it.isNotBlank() } ?: refused)
-                    val access = result["access_token"].string() ?: throw IOException(refused)
+                    val obj = infoAt(base)
+                    if (obj["server_id"].string() == null || obj["schema_version"].int() == null) throw NotMusicAssistantException()
+                    // A 401 or 403 here is the server turning down the password or code, not a token.
+                    val result = try { login(base).obj() } catch (e: MaRefusedException) { throw MaRefusedException(refused) }
+                    if (result["success"].bool() == false) throw MaRefusedException(result["error"].string()?.takeIf { it.isNotBlank() } ?: refused)
+                    val access = result["access_token"].string() ?: throw MaRefusedException(refused)
                     // A login token renews itself while used; a long-lived one lasts a year whatever happens.
                     runCatching { call(base, access, "auth/token/create", buildJsonObject { put("name", "Mixtape") }, strict = true).string() }.getOrNull()?.takeIf { it.isNotBlank() } ?: access
                 }
@@ -608,15 +621,22 @@ object MusicAssistant {
         (if (strict) signInClient else client(base)).newCall(request).execute().use { r ->
             val text = r.body?.string().orEmpty()
             if (r.isRedirect) throw IOException("The server redirected the request, which isn't followed when signing in")
-            if (r.code == 401 || r.code == 403) throw IOException("Music Assistant refused the token")
+            if (r.code == 401 || r.code == 403) throw MaRefusedException("Music Assistant refused the token")
             if (!r.isSuccessful) throw IOException("Music Assistant answered ${r.code}")
             return if (text.isBlank()) JsonNull else json.parseToJsonElement(text)
         }
     }
 
+    /** `/info` as JSON; anything that isn't a JSON object (a router's login page, say) isn't Music Assistant. */
+    private fun infoAt(base: String): JsonObject {
+        val text = rawGet("$base/info")
+        return runCatching { json.parseToJsonElement(text).jsonObject }.getOrElse { throw NotMusicAssistantException() }
+    }
+
     private fun rawGet(url: String): String {
         Http.connectClient.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("The server answered ${r.code}")
+            // Only /info is fetched this way: an error there means the address isn't a Music Assistant server.
+            if (!r.isSuccessful) throw NotMusicAssistantException("The server answered ${r.code}")
             return r.body?.string().orEmpty()
         }
     }

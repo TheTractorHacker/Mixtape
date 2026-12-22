@@ -1547,7 +1547,11 @@ private fun settingsSections(
                         onClick = { maDialog = true },
                         actions = listOf(
                             ServiceAction("Change server") { maDialog = true },
-                            ServiceAction("Disconnect", danger = true) { disconnecting = "Music Assistant" to { com.opentune.data.ma.MusicAssistant.disconnect() } },
+                            ServiceAction("Disconnect", danger = true) { disconnecting = "Music Assistant" to {
+                                com.opentune.data.ma.MusicAssistant.disconnect()
+                                // With no music source left, the sign-in screen comes back, starting from the same address.
+                                com.opentune.ui.welcome.MusicAssistantSession.skippedThisRun = false
+                            } },
                         ),
                         chevron = false,
                     )
