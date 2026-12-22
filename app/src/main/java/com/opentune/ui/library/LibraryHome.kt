@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -158,6 +162,8 @@ class LibraryNav(
     val smart: (String) -> Unit = {},
     /** Making a new smart playlist. */
     val newSmart: () -> Unit = {},
+    /** Every song, album or artist on the Music Assistant server, A to Z. */
+    val allMusic: (com.opentune.data.ma.MusicAssistant.LibraryKind) -> Unit = {},
 )
 
 private data class LibraryPlaylistRow(
@@ -312,6 +318,7 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
         (pinned + shownRows.filter { it !in pinned }.sortedByDescending { it.plays }).take(5)
     }
 
+    val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
     val page: @Composable () -> Unit = { LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         item {
             PageHeader(com.opentune.ui.theme.tr("Library"), actions = {
@@ -325,12 +332,8 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 }
             })
         }
-        item {
-            // This year's listening, a card each for the minutes and the top song, artist and album; opens Replay.
-            val since = remember(records) { memberSince(records.lastOrNull()?.playedAt) }
-            ReplayCards(summary, ReplayRange.YEAR, account?.name ?: com.opentune.data.together.Together.savedName.takeIf { it.isNotBlank() } ?: "You",
-                since, onClick = nav.replay, modifier = Modifier.padding(vertical = 8.dp))
-        }
+        // The whole library first: every song, album and artist on the server, A to Z.
+        if (maServer != null) item(key = "your-music") { YourMusic(nav) }
         item {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -341,8 +344,9 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                     Shortcut(Icons.Rounded.LibraryMusic, "On this phone", "Local files", nav.local, Modifier.weight(1f))
                     Shortcut(Icons.Rounded.History, "Replay", "Your top songs", nav.replay, Modifier.weight(1f))
                 }
+                // A Subsonic server is a second source for those not on Music Assistant; there it's only clutter.
                 val server by Subsonic.server.collectAsState()
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (maServer == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Shortcut(
                         Icons.Rounded.Dns,
                         "Subsonic server",
@@ -393,9 +397,24 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
                 items(top, key = { it.key }) { row -> PlaylistTile(row, Modifier.width(TILE_WIDTH).animateItem()) }
             }
         }
-        item(key = "ma-albums") { MaShelf("Albums", nav) { com.opentune.data.ma.MusicAssistant.albums(limit = 40) } }
-        item(key = "ma-artists") { MaShelf("Artists", nav) { com.opentune.data.ma.MusicAssistant.artists(limit = 40) } }
+        item(key = "ma-albums") {
+            MaShelf("Albums", "See all albums", { nav.allMusic(com.opentune.data.ma.MusicAssistant.LibraryKind.ALBUMS) }, nav) {
+                com.opentune.data.ma.MusicAssistant.albums(limit = 40)
+            }
+        }
+        item(key = "ma-artists") {
+            MaShelf("Artists", "See all artists", { nav.allMusic(com.opentune.data.ma.MusicAssistant.LibraryKind.ARTISTS) }, nav) {
+                com.opentune.data.ma.MusicAssistant.artists(limit = 40)
+            }
+        }
         item(key = "smart-playlists") { SmartPlaylistsRow(nav.smart, nav.newSmart, TILE_WIDTH) }
+        item(key = "replay") {
+            // This year's listening, a card each for the minutes and the top song, artist and album; opens Replay.
+            // Below the music, which is what Library is opened for.
+            val since = remember(records) { memberSince(records.lastOrNull()?.playedAt) }
+            ReplayCards(summary, ReplayRange.YEAR, account?.name ?: com.opentune.data.together.Together.savedName.takeIf { it.isNotBlank() } ?: "You",
+                since, onClick = nav.replay, modifier = Modifier.padding(vertical = 8.dp))
+        }
     } }
 
     // Pull to refresh only when there's an account to refresh from.
@@ -406,19 +425,84 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
     }
 }
 
-/** A shelf of the server's albums or artists, each opening as its own page. Nothing is shown with no server or no items. */
+/**
+ * A shelf of the server's albums or artists, each opening as its own page. Its whole heading opens the full A to Z
+ * list. Nothing is shown with no server or no items.
+ */
 @Composable
-private fun MaShelf(title: String, nav: LibraryNav, load: suspend () -> List<com.opentune.data.model.BrowseItem>) {
+private fun MaShelf(title: String, seeAll: String, onSeeAll: () -> Unit, nav: LibraryNav, load: suspend () -> List<com.opentune.data.model.BrowseItem>) {
     val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
-    val items by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.BrowseItem>(), server) {
+    val shelf by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.BrowseItem>(), server) {
         value = if (server == null) emptyList() else runCatching { load() }.getOrDefault(emptyList())
     }
-    if (items.isEmpty()) return
-    com.opentune.ui.home.HomeShelfView(
-        com.opentune.data.model.HomeShelf(title, items.map { com.opentune.data.model.ShelfItem(it.title, it.subtitle, it.thumbnailUrl, null, it.browseId, it.explicit) }),
-        onItemClick = { item -> item.browseId?.let(nav.browse) },
-        songRows = false,
-    )
+    if (shelf.isEmpty()) return
+    Column {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 56.dp)
+                .clickable(onClickLabel = com.opentune.ui.theme.tr(seeAll), role = androidx.compose.ui.semantics.Role.Button, onClick = onSeeAll)
+                .padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(shelf, key = { it.browseId }) { item ->
+                com.opentune.ui.components.ItemCard(item.title, item.subtitle, item.thumbnailUrl, item.type, onClick = { nav.browse(item.browseId) }, explicit = item.explicit)
+            }
+        }
+    }
+}
+
+/**
+ * Songs, albums and artists: big lines at the top of Library, each opening everything on the server A to Z,
+ * with how many there are once the server says.
+ */
+@Composable
+private fun YourMusic(nav: LibraryNav) {
+    val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
+    val counts by androidx.compose.runtime.produceState(emptyMap<com.opentune.data.ma.MusicAssistant.LibraryKind, Int>(), server) {
+        if (server == null) return@produceState
+        val found = mutableMapOf<com.opentune.data.ma.MusicAssistant.LibraryKind, Int>()
+        for (kind in com.opentune.data.ma.MusicAssistant.LibraryKind.entries) {
+            com.opentune.data.ma.MusicAssistant.libraryCount(kind)?.let { found[kind] = it; value = found.toMap() }
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Your music", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+        for (kind in com.opentune.data.ma.MusicAssistant.LibraryKind.entries) {
+            val (icon, title, unit) = when (kind) {
+                com.opentune.data.ma.MusicAssistant.LibraryKind.SONGS -> Triple(Icons.Rounded.MusicNote, "Songs", "{0} songs")
+                com.opentune.data.ma.MusicAssistant.LibraryKind.ALBUMS -> Triple(Icons.Rounded.Album, "Albums", "{0} albums")
+                com.opentune.data.ma.MusicAssistant.LibraryKind.ARTISTS -> Triple(Icons.Rounded.Person, "Artists", "{0} artists")
+            }
+            val n = counts[kind]
+            MusicLine(icon, title, if (n != null) com.opentune.i18n.Tr.f(unit, "%,d".format(n)) else "All of them, A to Z") { nav.allMusic(kind) }
+        }
+    }
+}
+
+/** One of the big lines under Your music: a badge, a name and a count, and an arrow to say it opens. */
+@Composable
+private fun MusicLine(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .pressable(onClick, 0.97f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary), Alignment.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** The orders "Show all" can put playlists in. Pinned ones stay first in each. */
