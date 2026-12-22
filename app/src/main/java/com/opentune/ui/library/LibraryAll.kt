@@ -123,7 +123,10 @@ internal class LibraryListModel(private val kind: LibraryKind) : ViewModel() {
     init {
         viewModelScope.launch {
             MusicAssistant.server.collect { s ->
-                if (s?.url != server?.url || s?.token != server?.token) { server = s; rebuild() }
+                // The same server at its other address (leaving home Wi-Fi) keeps the list and the place in it.
+                val changed = (s?.serverId ?: s?.url) != (server?.serverId ?: server?.url) || s?.token != server?.token
+                server = s
+                if (changed) rebuild()
             }
         }
     }
@@ -217,16 +220,25 @@ fun LibraryAllScreen(kind: LibraryKind, contentPadding: PaddingValues, actions: 
         }
     }
     val source = Tr.t(kind.title)
+    var queueing by remember { mutableStateOf<Job?>(null) }
     val playAt: (Int) -> Unit = { index ->
-        pager?.around(index)?.let { (rows, at) ->
-            val songs = rows.mapNotNull { it.song }
-            if (songs.size == rows.size && songs.isNotEmpty()) actions.playAll(songs, at, false, source)
+        val p = pager
+        if (p != null) {
+            // Only the latest tap plays.
+            queueing?.cancel()
+            queueing = scope.launch {
+                // Read the rest of the queue first: only the pages scrolled past are here.
+                p.fill(index - 50, index + 300)
+                val (rows, at) = p.around(index)
+                val songs = rows.mapNotNull { it.song }
+                if (songs.size == rows.size && songs.isNotEmpty()) actions.playAll(songs, at, false, source)
+            }
         }
     }
     val shuffleAll: () -> Unit = {
         scope.launch {
             val songs = if (query.isBlank()) runCatching { MusicAssistant.randomTracks(200) }.getOrDefault(emptyList())
-            else pager?.around(0, 0, 500)?.first?.mapNotNull { it.song }.orEmpty()
+            else pager?.let { p -> p.fill(0, 499); p.around(0, 0, 499).first.mapNotNull { it.song } }.orEmpty()
             if (songs.isEmpty()) com.opentune.data.Pills.error("Couldn't reach the server")
             else actions.playAll(songs, 0, query.isNotBlank(), source)
         }

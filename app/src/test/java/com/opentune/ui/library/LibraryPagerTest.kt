@@ -192,4 +192,25 @@ class LibraryPagerTest {
         assertEquals(15, p.state.value.size)
         p.close()
     }
+
+    @Test fun theQueueIsReadBeforeItPlays() = runBlocking {
+        val lib = FakeLibrary(sortedNames(1000))
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val p = scope.pager(lib, count = 1000, pageSize = 100)
+        p.ensure(0)?.join()
+        p.fill(0, 300)
+        assertEquals(301, p.around(0).first.size)
+        p.ensure(600)?.join()
+        p.fill(550, 900)
+        val (rows, at) = p.around(600)
+        assertEquals(50, at)
+        assertEquals(351, rows.size)
+        p.close()
+    }
+
+    @Test fun probingStopsOnAServerThatNeverRunsOut() = runBlocking {
+        var asked = 0
+        AtoZ.sizeByProbing { asked++; true }
+        assertTrue(asked < 100)
+    }
 }

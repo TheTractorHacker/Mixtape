@@ -144,7 +144,7 @@ fun TuneScreen(onDismiss: () -> Unit) {
                                 Text(if (query.isBlank()) "No artists found. Is Music Assistant connected?" else "No artists match that.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         } else {
-                            items(shown, key = { it.name.lowercase() }) { pick ->
+                            items(shown, key = { "artist:" + it.name.lowercase() }) { pick ->
                                 val liked = profile.loved.any { it.equals(pick.name, true) }
                                 val avoided = profile.avoid.any { it.equals(pick.name, true) }
                                 ArtistBubble(pick, liked, avoided) {

@@ -82,12 +82,15 @@ internal object AtoZ {
         return lo
     }
 
+    private const val MOST = 1 shl 20
+
     /** How long a list is that can only be asked whether there's anything at a place: doubling, then halving. */
     suspend fun sizeByProbing(exists: suspend (Int) -> Boolean): Int {
         if (!exists(0)) return 0
         var known = 0 // there is something here
         var probe = 1
-        while (exists(probe)) { known = probe; probe = probe * 2 + 1 }
+        // Capped: a server that answers every place with a row would otherwise be asked for ever.
+        while (probe < MOST && exists(probe)) { known = probe; probe = probe * 2 + 1 }
         var lo = known + 1
         var hi = probe // nothing here
         while (lo < hi) {
@@ -242,6 +245,17 @@ internal class LibraryPager<T>(
         }.also { sizing = it }
         job.join()
         return _state.value.total ?: throw java.io.IOException("Couldn't reach the server")
+    }
+
+    /** Reads whatever isn't here yet from [from] to [to], in order, stopping at the end or at a page that fails. */
+    suspend fun fill(from: Int, to: Int) {
+        var page = from.coerceAtLeast(0) / pageSize
+        while (page * pageSize <= to) {
+            ensure(page * pageSize)?.join()
+            val rows = _state.value.pages[page] ?: return
+            if (rows.size < pageSize) return
+            page++
+        }
     }
 
     /**

@@ -351,7 +351,7 @@ object MusicAssistant {
 
     /** How many songs, albums or artists the library holds, or null when the server can't say. */
     suspend fun libraryCount(kind: LibraryKind): Int? = try {
-        call("music/${kind.api}/count", buildJsonObject {}).int()
+        call("music/${kind.api}/count", buildJsonObject {}).int()?.takeIf { it in 0..1_000_000 }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
