@@ -48,9 +48,17 @@ class SignInProblemTest {
         // No raw exception text in the common cases.
         assertFalse("10.1.2.3" in unreachable)
         assertTrue("isn't a Music Assistant server" in SignInProblem.explain(NotMusicAssistantException(), SignInMethod.Password))
-        assertTrue("http://" in SignInProblem.explain(SSLHandshakeException("x"), SignInMethod.Password))
+        assertFalse("http://" in SignInProblem.explain(SSLHandshakeException("x"), SignInMethod.Password))
+        assertTrue("http://" in SignInProblem.explain(javax.net.ssl.SSLException("Unrecognized SSL message, plaintext connection?"), SignInMethod.Password))
         // Anything else keeps its own (already plain) first line.
         assertEquals("The two addresses are different servers", SignInProblem.explain(IOException("The two addresses are different servers\nmore"), SignInMethod.Token))
         assertEquals("Couldn't connect. Try again.", SignInProblem.explain(IOException(), SignInMethod.Token))
+    }
+
+    @Test fun aBadCertificateNeverSuggestsHttp() {
+        val bad = SSLHandshakeException("chain validation failed").apply { initCause(java.security.cert.CertificateException("untrusted")) }
+        assertEquals(SignInProblem.UntrustedCertificate, SignInProblem.of(bad))
+        org.junit.Assert.assertFalse(SignInProblem.explain(bad, SignInMethod.Password).contains("http://"))
+        assertEquals(SignInProblem.PlainServer, SignInProblem.of(javax.net.ssl.SSLException("Unable to parse TLS packet header")))
     }
 }
