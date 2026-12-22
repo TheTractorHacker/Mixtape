@@ -69,6 +69,15 @@ object Core {
         Http.allowedHosts = { setOfNotNull(com.opentune.data.ma.MusicAssistant.host(), Subsonic.serverHost()) }
         com.opentune.data.lyrics.LyricsRepository.server = { id -> com.opentune.data.ma.MusicAssistant.lyrics(id) }
         com.opentune.data.ma.MusicAssistant.onConnected = { com.opentune.data.library.MaLikes.sync(); com.opentune.data.history.HistorySync.sync() }
+        // Plays made on other devices come in at start-up and whenever the app comes back on screen, not only at sign-in;
+        // a controlled speaker is read slowly while the app is out of sight, and at once when it's back.
+        com.opentune.data.history.HistorySync.sync()
+        com.opentune.playback.AppForeground.register(app)
+        com.opentune.data.ma.MaRemote.foreground = { com.opentune.playback.AppForeground.visible }
+        com.opentune.playback.AppForeground.onForeground = {
+            com.opentune.data.history.HistorySync.syncIfStale()
+            com.opentune.data.ma.MaRemote.wake()
+        }
         com.opentune.data.ma.MaPlayback.warmUp()
         com.opentune.data.library.MaLikes.sync()
         ListenBrainz.init(app)

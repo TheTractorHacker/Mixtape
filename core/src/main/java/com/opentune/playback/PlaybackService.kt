@@ -37,6 +37,7 @@ import com.opentune.data.sponsorblock.SponsorBlock
 import android.os.Bundle
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionCommands
 import androidx.media3.session.CommandButton
 import androidx.media3.session.SessionError
 import androidx.media3.session.MediaLibraryService
@@ -822,8 +823,27 @@ class PlaybackService : MediaLibraryService() {
      * list they were shown in; [CarLibrary.resolve] queues that list.
      */
     private val sessionCallback = object : MediaLibrarySession.Callback {
-        /** Every controller (notification, Android Auto, Bluetooth) also gets Like and Shuffle. */
+        /**
+         * The app itself, the system (notification, lock screen, Bluetooth, which are trusted) and Android Auto get the
+         * library and Like and Shuffle. Any other installed app may connect, but only to work the transport: it gets
+         * the playback commands, not the listener's library, searches or custom commands.
+         */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val full = controller.packageName == packageName || controller.isTrusted ||
+                session.isMediaNotificationController(controller) ||
+                session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)
+            if (!full) {
+                Log.d(TAG, "${controller.packageName} connected with playback controls only")
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailableSessionCommands(SessionCommands.EMPTY)
+                    .setAvailablePlayerCommands(
+                        // What's playing and the transport; not the queue, and nothing that puts songs into it.
+                        MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                            .removeAll(Player.COMMAND_GET_TIMELINE, Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS, Player.COMMAND_SET_PLAYLIST_METADATA)
+                            .build(),
+                    )
+                    .build()
+            }
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(LIKE_COMMAND)
                 .add(SHUFFLE_COMMAND)
@@ -2837,6 +2857,13 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
             }
+            return
+        }
+        // The Music Assistant server is out of reach (it's down, or this network can't see it). Every other song
+        // comes from the same server, so skipping on would only run through the queue failing. It stays on this
+        // song with the error showing; play tries again.
+        if (generateSequence<Throwable>(error) { it.cause }.any { it is com.opentune.data.ma.MaPlayer.Unreachable }) {
+            Log.w(TAG, "Music Assistant unreachable while playing $mediaId (${error.errorCodeName}); stopped on it, not skipping")
             return
         }
         if (uri != null && (isUpgradedUri(uri) || externalStreamKeyOf(uri) != null)) {

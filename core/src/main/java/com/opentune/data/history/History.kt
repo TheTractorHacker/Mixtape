@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -107,13 +108,46 @@ object History {
     /** Saves at once a change still waiting for its save: the app is leaving the screen or closing. */
     fun flush() { saved?.flushIfDirty { json.encodeToString(serializer, _records.value) } }
 
+    /**
+     * What the listen a key stands for had already heard before it was taken up again: a song cut off part way
+     * (the app closed, the stream dropped) and resumed is one listen, not two. Keyed by the listen's key.
+     */
+    private val carried = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
     /** Records a listen and returns its key for [updateListened]. */
-    fun record(song: Song, listenedMs: Long, held: Boolean = false, server: String? = null): Long {
-        val now = System.currentTimeMillis()
-        val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId, held = held, server = server)
-        _records.value = (listOf(r) + _records.value).take(MAX_RECORDS)
-        return now
+    fun record(song: Song, listenedMs: Long, held: Boolean = false, server: String? = null, now: Long = System.currentTimeMillis()): Long {
+        var key = now
+        _records.update { list ->
+            val top = list.firstOrNull()
+            if (top != null && resumes(top, song, listenedMs, now)) {
+                key = top.playedAt
+                carried[key] = top.listenedMs
+                listOf(top.copy(listenedMs = top.listenedMs + listenedMs)) + list.drop(1)
+            } else {
+                key = now
+                carried.remove(now)
+                val r = PlayRecord(song.videoId, song.title, song.artist, song.thumbnailUrl, song.durationText, song.albumName, now, listenedMs, song.isExplicit, song.artistId, held = held, server = server)
+                (listOf(r) + list).take(MAX_RECORDS)
+            }
+        }
+        return key
     }
+
+    /**
+     * Whether a listen of [song] that has heard [heardMs] by [now] is the newest record [last] taken up again: the same
+     * song, which hadn't been heard through, and this listen began within a few minutes of where that one left off.
+     */
+    internal fun resumes(last: PlayRecord, song: Song, heardMs: Long, now: Long): Boolean {
+        if (last.videoId != song.videoId || last.fromAccount) return false
+        val length = (song.durationText ?: last.durationText).durationMillis().takeIf { it > 0 } ?: return false
+        if (last.listenedMs >= length * 9 / 10) return false
+        val leftOff = last.playedAt + last.listenedMs
+        val began = now - heardMs
+        return began >= last.playedAt && began - leftOff <= RESUME_GAP_MS
+    }
+
+    /** How long after a song was cut off taking it up again still counts as the same listen. */
+    private const val RESUME_GAP_MS = 10 * 60_000L
 
     /**
      * Brings in listens from the account's own history: [sections] as YouTube
@@ -123,9 +157,10 @@ object History {
      * the day, so each is placed in order through its day.
      */
     fun mergeAccount(sections: List<Pair<String, List<Song>>>, now: Long = System.currentTimeMillis()) {
-        val added = accountListens(_records.value, sections, now)
-        if (added.isEmpty()) return
-        _records.value = (_records.value + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        _records.update { list ->
+            val added = accountListens(list, sections, now)
+            if (added.isEmpty()) list else (list + added).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        }
     }
 
     internal fun accountListens(existing: List<PlayRecord>, sections: List<Pair<String, List<Song>>>, now: Long): List<PlayRecord> {
@@ -164,12 +199,15 @@ object History {
      */
     fun addImported(listens: List<PlayRecord>): Int {
         if (listens.isEmpty()) return 0
-        val seen = HashSet<String>()
-        _records.value.forEach { seen += "${it.videoId}|${it.playedAt / 60_000}" }
-        val fresh = listens.filter { seen.add("${it.videoId}|${it.playedAt / 60_000}") }
-        if (fresh.isEmpty()) return 0
-        _records.value = (_records.value + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
-        return fresh.size
+        var count = 0
+        _records.update { list ->
+            val seen = HashSet<String>()
+            list.forEach { seen += "${it.videoId}|${it.playedAt / 60_000}" }
+            val fresh = listens.filter { seen.add("${it.videoId}|${it.playedAt / 60_000}") }
+            count = fresh.size
+            if (fresh.isEmpty()) list else (list + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
+        }
+        return count
     }
 
     /**
@@ -178,27 +216,33 @@ object History {
      */
     fun mergeServer(plays: List<PlayRecord>): Int {
         if (plays.isEmpty()) return 0
-        val byId = _records.value.groupBy { it.videoId }
-        val taken = HashMap<String, MutableList<Long>>()
-        val fresh = plays.filter { p ->
-            val near = { at: Long -> kotlin.math.abs(at - p.playedAt) < NEAR_MS }
-            val dup = byId[p.videoId]?.any { near(it.playedAt) } == true || taken[p.videoId]?.any(near) == true
-            if (!dup) taken.getOrPut(p.videoId) { mutableListOf() } += p.playedAt
-            !dup
+        var count = 0
+        _records.update { list ->
+            val byId = list.groupBy { it.videoId }
+            val taken = HashMap<String, MutableList<Long>>()
+            val fresh = plays.filter { p ->
+                val near = { at: Long -> kotlin.math.abs(at - p.playedAt) < NEAR_MS }
+                val dup = byId[p.videoId]?.any { near(it.playedAt) } == true || taken[p.videoId]?.any(near) == true
+                if (!dup) taken.getOrPut(p.videoId) { mutableListOf() } += p.playedAt
+                !dup
+            }
+            count = fresh.size
+            if (fresh.isEmpty()) list else (list + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
         }
-        if (fresh.isEmpty()) return 0
-        _records.value = (_records.value + fresh).sortedByDescending { it.playedAt }.take(MAX_RECORDS)
-        return fresh.size
+        return count
     }
 
     /** How close two plays of one song are to count as the same play reported by two clocks. */
     const val NEAR_MS = 15 * 60_000L
 
+    /** Sets how much of the listen [playedAt] (a key from [record]) was heard: [listenedMs] in this sitting, on top of any before it was resumed. */
     fun updateListened(playedAt: Long, listenedMs: Long) {
-        _records.value = _records.value.map { if (it.playedAt == playedAt) it.copy(listenedMs = listenedMs) else it }
+        val total = (carried[playedAt] ?: 0L) + listenedMs
+        _records.update { list -> list.map { if (it.playedAt == playedAt) it.copy(listenedMs = total) else it } }
     }
 
     fun clear() {
+        carried.clear()
         _records.value = emptyList()
     }
 

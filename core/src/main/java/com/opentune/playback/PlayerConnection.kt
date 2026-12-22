@@ -652,6 +652,9 @@ class PlayerConnection(private val context: Context) {
     fun seekToItem(index: Int, positionMs: Long) {
         val controller = controller ?: return
         if (index !in 0 until controller.mediaItemCount) return
+        // While a speaker is controlled the phone's queue is a copy of the speaker's: the jump is made there.
+        val song = controller.getMediaItemAt(index).toSong()
+        if (onSpeaker { com.opentune.data.ma.MaRemote.playQueueItem(index, song, positionMs.coerceAtLeast(0L)) }) return
         controller.seekTo(index, positionMs.coerceAtLeast(0L))
     }
 
@@ -678,6 +681,10 @@ class PlayerConnection(private val context: Context) {
      */
     fun playQueueItem(index: Int) {
         val controller = controller ?: return
+        if (index !in 0 until controller.mediaItemCount) return
+        // While a speaker is controlled, a tap on a queue row plays that song on the speaker (the phone stays idle).
+        val song = controller.getMediaItemAt(index).toSong()
+        if (onSpeaker { com.opentune.data.ma.MaRemote.playQueueItem(index, song, 0L) }) return
         val jump = if (controller.shuffleModeEnabled) null else QueueTimeline.jump(tiers(controller), controller.currentMediaItemIndex, index)
         if (jump == null) {
             controller.seekToDefaultPosition(index)

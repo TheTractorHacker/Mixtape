@@ -34,6 +34,11 @@ internal class SpeakerAwarePlayer(private val base: Player) : ForwardingPlayer(b
     override fun getBufferedPosition(): Long = remote()?.durationMs?.takeIf { it > 0 } ?: super.getBufferedPosition()
     override fun getContentBufferedPosition(): Long = remote()?.durationMs?.takeIf { it > 0 } ?: super.getContentBufferedPosition()
 
+    // A seek from the lock screen, the notification or the car moves the speaker, not the idle phone player.
+    override fun seekTo(positionMs: Long) { if (remote() != null) MaRemote.seekSoon(positionMs) else super.seekTo(positionMs) }
+    override fun seekBack() { if (remote() != null) MaRemote.seekSoon(((MaRemote.positionNow() ?: 0L) - seekBackIncrement).coerceAtLeast(0L)) else super.seekBack() }
+    override fun seekForward() { if (remote() != null) MaRemote.seekSoon((MaRemote.positionNow() ?: 0L) + seekForwardIncrement) else super.seekForward() }
+
     /** The speaker started, stopped, or paused or resumed: tells the session so it updates what the system shows. */
     fun speakerChanged() {
         handler.post {

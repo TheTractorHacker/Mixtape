@@ -60,9 +60,20 @@ object HistorySync {
         }
     }
 
+    @Volatile private var lastSyncAt = 0L
+    /** Coming back on screen reads the server again at most this often. */
+    private const val FOREGROUND_GAP_MS = 10 * 60_000L
+
+    /** [sync], unless one ran in the last few minutes: for the app coming back on screen. */
+    fun syncIfStale(now: Long = System.currentTimeMillis()) {
+        if (now - lastSyncAt < FOREGROUND_GAP_MS) return
+        sync()
+    }
+
     /** Reads the server's play history into [History] and sends up plays made here that the server lacks. */
     fun sync() {
         if (MusicAssistant.server.value == null) return
+        lastSyncAt = System.currentTimeMillis()
         scope.launch {
             running.withLock {
                 runCatching { run() }.onFailure { Log.w(TAG, "History sync failed", it) }
