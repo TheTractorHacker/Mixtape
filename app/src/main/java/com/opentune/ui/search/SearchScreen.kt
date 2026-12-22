@@ -540,12 +540,14 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit) {
 /** How many suggestions stay above the live results. */
 private const val LIVE_SUGGESTIONS = 3
 
-/** YouTube, Library or Add-ons: one rounded track, the chosen one lit on a pill that slides to it. */
+/** All music or on this phone: one rounded track, the chosen one lit on a pill that slides to it. */
 @Composable
 internal fun SourceBar(selected: SearchSource, onSelect: (SearchSource) -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    // Taller with larger text, so a name that needs two lines at twice the size still fits.
+    val textScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 2f)
     androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh).padding(4.dp),
+        modifier.fillMaxWidth().height(48.dp * textScale).clip(RoundedCornerShape(16.dp)).background(colors.surfaceContainerHigh).padding(4.dp),
     ) {
         val tabs = SearchSource.entries.filter { it != SearchSource.ADDONS }
         val segment = maxWidth / tabs.size
@@ -563,7 +565,7 @@ internal fun SourceBar(selected: SearchSource, onSelect: (SearchSource) -> Unit,
                         .semantics { role = Role.Tab; this.selected = on; contentDescription = s.label },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(s.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = text)
+                    Text(s.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium, color = text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
@@ -607,7 +609,7 @@ private fun LibraryResults(
         }
         when {
             query.isBlank() || found == null -> item { SourceHint("Search your playlists, liked songs, downloads and the songs in your Local Music folder.") }
-            found.isEmpty() && lists.isEmpty() -> item { SourceHint(com.opentune.i18n.Tr.f("Nothing in your library matches \"{0}\".", query.trim())) }
+            found.isEmpty() && lists.isEmpty() -> item { SourceHint(com.opentune.i18n.Tr.f("Nothing on this phone matches \"{0}\".", query.trim())) }
             else -> items(found, key = { "lib:${it.videoId}" }) { song ->
                 SongListItem(
                     song = song,

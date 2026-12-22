@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,7 +46,7 @@ import com.opentune.data.reco.TunePicks
 import kotlinx.coroutines.delay
 
 /**
- * Tune your music, as on the phone: tap the artists you like (or switch to Keep away and tap the ones you don't),
+ * Tune your music, as on the phone: tap the artists you like (or switch to Artists to skip and tap those),
  * pick genres, and say how much new music to mix in. Every tap is saved at once and steers what plays on after the queue.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -55,6 +57,10 @@ internal fun TunePage() {
     var query by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<TunePicks.Pick>?>(null) }
     var avoiding by remember { mutableStateOf(false) }
+    var libraryGenres by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Unit) { libraryGenres = TunePicks.genres() }
+    // What was chosen earlier is read once, so a choice never moves or vanishes as it's clicked.
+    val genres = remember(libraryGenres) { libraryGenres?.let { TunePicks.withChosenGenres(it, DiscoveryTaste.profile.value.genres) } }
     LaunchedEffect(Unit) { suggestions = runCatching { TunePicks.artists() }.getOrDefault(emptyList()) }
     LaunchedEffect(query) {
         if (query.isBlank()) { found = null; return@LaunchedEffect }
@@ -64,24 +70,25 @@ internal fun TunePage() {
     val shown = found ?: suggestions?.let { TunePicks.withChosen(it, profile.loved + profile.avoid) }
 
     Text("Tune your music", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Text("What plays on after your queue brings in new music from your Music Assistant providers. Pick what you like.", fontSize = 14.sp, color = dim)
+    Text("What plays on after your queue brings in new music from your Music Assistant providers. Pick what you like. Your choices are saved as you click.", fontSize = 14.sp, color = dim)
 
     Text("How much new music?", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val current = TunePicks.adventureLabel(profile.adventure)
-        TunePicks.ADVENTURE.forEach { (label, percent) -> Pill(label, current == label) { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } } }
+        TunePicks.ADVENTURE.forEach { (label, percent) -> CheckPill(label, current == label) { DiscoveryTaste.update { it.copy(adventure = percent, tuned = true) } } }
     }
 
     Text("Pick your genres", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TunePicks.GENRES.forEach { g ->
-            Pill(g, profile.genres.any { it.equals(g, true) }) { DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) } }
+    if (genres == null) Text("Finding genres…", color = dim)
+    else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        genres.forEach { g ->
+            CheckPill(g, profile.genres.any { it.equals(g, true) }) { DiscoveryTaste.update { p -> p.copy(genres = TunePicks.toggle(p.genres, g), tuned = true) } }
         }
     }
 
     Text("Pick artists", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("I like", !avoiding) { avoiding = false }; Pill("Keep away", avoiding) { avoiding = true } }
-    Text(if (avoiding) "Click artists you never want to hear." else "Click the artists you like. The more you pick, the better it gets.", fontSize = 13.sp, color = dim)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CheckPill("I like", !avoiding) { avoiding = false }; CheckPill("Artists to skip", avoiding) { avoiding = true } }
+    Text(if (avoiding) "Click artists to skip. Mixtape won't choose them when it keeps the music going after your songs. You can still play them yourself." else "Click the artists you like. The more you pick, the better it gets.", fontSize = 13.sp, color = dim)
     OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), placeholder = { Text("Search for an artist") })
     when {
         shown == null -> Text("Finding artists…", color = dim)
@@ -110,5 +117,21 @@ internal fun TunePage() {
                 }
             }
         }
+    }
+}
+
+/** A choice that shows it is chosen with a check mark as well as its fill. */
+@Composable
+private fun CheckPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val on = MaterialTheme.colorScheme.onSurface
+    val ink = if (selected) MaterialTheme.colorScheme.background else dim
+    Row(
+        Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (selected) on else Color.Transparent)
+            .border(BorderStroke(1.dp, if (selected) on else dim), CircleShape)
+            .selectable(selected = selected, onClick = onClick).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (selected) Icon(Icons.Rounded.Check, null, tint = ink, modifier = Modifier.size(16.dp))
+        Text(label, fontSize = 14.sp, color = ink, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }

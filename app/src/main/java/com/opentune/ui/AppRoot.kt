@@ -397,7 +397,7 @@ fun AppRoot(vm: PlayerViewModel) {
                 }
                 when {
                     match != null -> { vm.play(match, "Shared link"); playerOpen = true }
-                    named != null -> com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Couldn't find \"{0}\" on YouTube Music", named.title))
+                    named != null -> com.opentune.data.Pills.error(com.opentune.i18n.Tr.f("Couldn't find \"{0}\" in your music", named.title))
                     else -> com.opentune.data.Pills.error("Couldn't read that link")
                 }
             }

@@ -327,6 +327,10 @@ object MusicAssistant {
     suspend fun playlists(favorite: Boolean = false, search: String? = null, limit: Int = 100, offset: Int = 0, orderBy: String = "name"): List<BrowseItem> =
         items("music/playlists/library_items", favorite, search, limit, offset, orderBy).map { browse(it, BrowseType.PLAYLIST) }
 
+    /** The names of the genres in the library. Servers without genres refuse the command. */
+    suspend fun genres(limit: Int = 100): List<String> =
+        items("music/genres/library_items", false, null, limit, 0, "name").mapNotNull { it.obj()["name"].string() }
+
     suspend fun albumTracks(browseId: String): List<Song> = withUri(browseId) { u ->
         call("music/albums/album_tracks", buildJsonObject { put("item_id", u.itemId); put("provider_instance_id_or_domain", u.provider) }).list().map(::song)
     }
