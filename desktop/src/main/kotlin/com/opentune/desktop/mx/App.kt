@@ -171,7 +171,7 @@ private fun ConnectScreen() {
                 Text("Mixtape", fontSize = 32.sp, fontWeight = FontWeight.Bold)
             }
             Text("Your music, from your own Music Assistant server. Nothing else is ever contacted.", color = dim)
-            OutlinedTextField(address, { address = it }, label = { Text("Server address") }, placeholder = { Text("http://10.0.0.4:8095") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+            OutlinedTextField(address, { address = it }, label = { Text("Server address") }, placeholder = { Text("http://192.168.1.10:8095") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill("Sign in", mode == 0) { mode = 0 }; Pill("Join code", mode == 1) { mode = 1 }; Pill("Token", mode == 2) { mode = 2 }
             }
@@ -190,7 +190,7 @@ private fun ConnectScreen() {
                         code, { code = it }, label = { Text("Join code") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = go,
                     )
-                    Text("In Music Assistant, create a join code for your user and type it here. It works once and expires.", color = dim, fontSize = 12.sp)
+                    Text("Join codes from Music Assistant are for guest access. Type one here.", color = dim, fontSize = 12.sp)
                 }
                 else -> {
                     OutlinedTextField(

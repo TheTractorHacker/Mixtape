@@ -829,9 +829,10 @@ class PlaybackService : MediaLibraryService() {
          * the playback commands, not the listener's library, searches or custom commands.
          */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
-            val full = controller.packageName == packageName || controller.isTrusted ||
-                session.isMediaNotificationController(controller) ||
-                session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)
+            // A controller says which package it is; only its uid proves it.
+            val named = packageManager.getPackagesForUid(controller.uid)?.contains(controller.packageName) == true
+            val full = controller.isTrusted || controller.uid == android.os.Process.myUid() ||
+                named && (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller))
             if (!full) {
                 Log.d(TAG, "${controller.packageName} connected with playback controls only")
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)

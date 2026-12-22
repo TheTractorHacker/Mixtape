@@ -119,7 +119,8 @@ object History {
         var key = now
         _records.update { list ->
             val top = list.firstOrNull()
-            if (top != null && resumes(top, song, listenedMs, now)) {
+            // Never joined across a pause of history or a change of server: that would add private time to a reported play.
+            if (top != null && top.held == held && top.server == server && resumes(top, song, listenedMs, now)) {
                 key = top.playedAt
                 carried[key] = top.listenedMs
                 listOf(top.copy(listenedMs = top.listenedMs + listenedMs)) + list.drop(1)
