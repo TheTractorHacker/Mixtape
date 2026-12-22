@@ -38,7 +38,9 @@ class LibraryPagerTest {
         assertEquals("E", AtoZ.letterOf("Édith Piaf"))
         assertEquals(AtoZ.OTHER, AtoZ.letterOf("50 Cent"))
         assertEquals(AtoZ.OTHER, AtoZ.letterOf(""))
-        assertEquals("abc_é", AtoZ.fold("ABC_é"))
+        assertEquals("abce", AtoZ.fold("ABC_é"))
+        assertEquals("I", AtoZ.letterOf("(Intro)"))
+        assertEquals("O", AtoZ.letterOf("Ölund Stones"))
         assertEquals(27, AtoZ.LETTERS.size)
     }
 
@@ -117,6 +119,25 @@ class LibraryPagerTest {
         while (p.state.value.pages.isEmpty()) yield()
         assertNull(p.state.value.error)
         assertEquals("a00000", p.state.value[0])
+        p.close()
+    }
+
+    /** The server away when the page opens: neither the count nor the length can be had, and Try again still works. */
+    @Test fun tryAgainWorksAfterTheServerWasAwayAtTheStart() = runBlocking {
+        val lib = FakeLibrary(sortedNames(30))
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val p = LibraryPager<String>(scope, pageSize = 10, names = { it to null }, load = lib::load, count = { null })
+        lib.failing = true
+        p.start()
+        while (p.state.value.error == null) yield()
+        // Let the attempt to work out the length fail too.
+        repeat(50) { yield() }
+        lib.failing = false
+        p.retry()
+        while (p.state.value.pages.isEmpty() || p.state.value.total == null) yield()
+        assertNull(p.state.value.error)
+        assertEquals("a00000", p.state.value[0])
+        assertEquals(30, p.state.value.total)
         p.close()
     }
 

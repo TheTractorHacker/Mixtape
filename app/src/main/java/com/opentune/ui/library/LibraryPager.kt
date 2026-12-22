@@ -3,6 +3,7 @@ package com.opentune.ui.library
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,14 +17,18 @@ internal object AtoZ {
     const val OTHER = "#"
     val LETTERS: List<String> = listOf(OTHER) + ('A'..'Z').map(Char::toString)
 
-    /** The way the server's database compares names: only A to Z ignore case. */
-    fun fold(s: String): String = buildString(s.length) { for (c in s) append(if (c in 'A'..'Z') c + 32 else c) }
+    /**
+     * A name as Music Assistant orders it ("search_name"): lower case, accents taken off, and only letters and
+     * digits kept, so "(Intro)" sits with the Is and "Ölund" with the Os.
+     */
+    fun fold(s: String): String {
+        val plain = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+        return buildString(plain.length) { for (c in plain) if (c.isLetterOrDigit()) append(c.lowercaseChar()) }
+    }
 
     /** The letter a name is filed under: its first letter without accents, or [OTHER]. */
     fun letterOf(name: String): String {
-        val first = name.trimStart().firstOrNull() ?: return OTHER
-        val plain = java.text.Normalizer.normalize(first.toString(), java.text.Normalizer.Form.NFD).firstOrNull() ?: return OTHER
-        val upper = plain.uppercaseChar()
+        val upper = fold(name).firstOrNull()?.uppercaseChar() ?: return OTHER
         return if (upper in 'A'..'Z') upper.toString() else OTHER
     }
 
@@ -143,7 +148,8 @@ internal class LibraryPager<T>(
         operator fun get(index: Int): T? = pages[index / pageSize]?.getOrNull(index % pageSize)
     }
 
-    private val scope = CoroutineScope(parent.coroutineContext + Job(parent.coroutineContext[Job]))
+    // A supervisor, so one failed read (the server away for a moment) can't stop every later one, Try again included.
+    private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     private val _state = MutableStateFlow(State<T>(pageSize = pageSize))
     val state: StateFlow<State<T>> = _state.asStateFlow()
     private val loading = HashMap<Int, Job>()
@@ -151,9 +157,16 @@ internal class LibraryPager<T>(
 
     fun start() {
         ensure(0)
-        if (count != null) scope.launch {
+        measure()
+    }
+
+    /** Asks for the list's length (or works it out), so any page can be read first. Without it, pages simply follow on. */
+    private fun measure() {
+        if (count == null || _state.value.total != null) return
+        scope.launch {
             val n = try { count.invoke() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-            if (n != null) _state.update { if (it.total == null) it.copy(total = n) else it } else findSize()
+            if (n != null) _state.update { if (it.total == null) it.copy(total = n) else it }
+            else try { findSize() } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
     }
 
@@ -200,6 +213,7 @@ internal class LibraryPager<T>(
         _state.update { it.copy(failed = emptySet(), error = null) }
         failed.forEach { ensure(it * pageSize) }
         if (_state.value.pages.isEmpty() && failed.isEmpty()) ensure(0)
+        measure()
     }
 
     /** The key a row is filed under, read alone when its page isn't here. Null past the end. */
@@ -220,11 +234,14 @@ internal class LibraryPager<T>(
     private suspend fun findSize(): Int {
         _state.value.total?.let { return it }
         val job = sizing?.takeIf { it.isActive } ?: scope.launch {
-            val n = AtoZ.sizeByProbing { i -> _state.value[i] != null || load(i, 1).isNotEmpty() }
-            _state.update { if (it.total == null) it.copy(total = n) else it }
+            // Caught here: an escaped failure would end the app. Whoever waits learns of it below.
+            val n = try {
+                AtoZ.sizeByProbing { i -> _state.value[i] != null || load(i, 1).isNotEmpty() }
+            } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (n != null) _state.update { if (it.total == null) it.copy(total = n) else it }
         }.also { sizing = it }
         job.join()
-        return _state.value.total ?: _state.value.size
+        return _state.value.total ?: throw java.io.IOException("Couldn't reach the server")
     }
 
     /**

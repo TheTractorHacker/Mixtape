@@ -75,9 +75,12 @@ class LibraryTilesScreenshotTest {
                 }
             }
             compose.waitForIdle()
-            compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Show more (1)"))
+            val page = compose.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange))
+            // The heading and the new-playlist line first: further down they scroll off the top.
+            page.performScrollToNode(androidx.compose.ui.test.hasText("View all"))
             compose.onNodeWithText("View all").assertExists()
             org.junit.Assert.assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("On this phone")).fetchSemanticsNodes().isNotEmpty())
+            page.performScrollToNode(androidx.compose.ui.test.hasText("Show more (1)"))
             val names = listOf("Lub", "Old Hindi Romantic Songs", "Throwback Workout", "Late night drive", "Punjabi hits", "Ghazals")
             fun shown() = names.count { compose.onAllNodes(androidx.compose.ui.test.hasText(it)).fetchSemanticsNodes().isNotEmpty() }
             org.junit.Assert.assertEquals("five before Show more", 5, shown())

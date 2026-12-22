@@ -335,15 +335,22 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
         // The whole library first: every song, album and artist on the server, A to Z.
         if (maServer != null) item(key = "your-music") { YourMusic(nav) }
         item {
+            // Two to a row, or one to a row when large text on a phone would cut their names short.
+            val oneToARow = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f &&
+                androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
+            @Composable fun TwoUp(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
+                if (oneToARow) { first(Modifier.fillMaxWidth()); second(Modifier.fillMaxWidth()) }
+                else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { first(Modifier.weight(1f)); second(Modifier.weight(1f)) }
+            }
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Shortcut(Icons.Rounded.Favorite, "Liked", com.opentune.i18n.Tr.f("{0} songs", liked.size), nav.liked, Modifier.weight(1f))
-                    Shortcut(Icons.Rounded.Download, "Downloads", if (doneCount == 0) "Offline songs" else com.opentune.i18n.Tr.f("{0} songs", doneCount), nav.downloads, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Shortcut(Icons.Rounded.LibraryMusic, "On this phone", "Local files", nav.local, Modifier.weight(1f))
-                    Shortcut(Icons.Rounded.History, "Replay", "Your top songs", nav.replay, Modifier.weight(1f))
-                }
+                TwoUp(
+                    { m -> Shortcut(Icons.Rounded.Favorite, "Liked", com.opentune.i18n.Tr.f("{0} songs", liked.size), nav.liked, m) },
+                    { m -> Shortcut(Icons.Rounded.Download, "Downloads", if (doneCount == 0) "Offline songs" else com.opentune.i18n.Tr.f("{0} songs", doneCount), nav.downloads, m) },
+                )
+                TwoUp(
+                    { m -> Shortcut(Icons.Rounded.LibraryMusic, "On this phone", "Local files", nav.local, m) },
+                    { m -> Shortcut(Icons.Rounded.History, "Replay", "Your top songs", nav.replay, m) },
+                )
                 // A Subsonic server is a second source for those not on Music Assistant; there it's only clutter.
                 val server by Subsonic.server.collectAsState()
                 if (maServer == null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -751,11 +758,11 @@ private fun TileText(title: String, subtitle: String) {
 private fun Shortcut(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit, modifier: Modifier, logo: Int? = null) {
     Row(
         modifier
-            .height(72.dp)
+            .heightIn(min = 72.dp)
             .pressable(onClick, 0.96f)
             .clip(RoundedCornerShape(20.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (logo != null) {

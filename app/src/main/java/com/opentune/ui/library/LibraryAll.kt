@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -196,13 +197,16 @@ fun LibraryAllScreen(kind: LibraryKind, contentPadding: PaddingValues, actions: 
         model.shown = p
     }
 
+    // A jump lands the letter's first row clear of the status bar, not under it.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val topInset = WindowInsets.statusBars.getTop(density) + with(density) { 8.dp.roundToPx() }
     val jumpTo: (String) -> Unit = { letter ->
         val p = pager
         if (p != null) scope.launch {
             jumping = true
             try {
                 val at = p.indexOf(letter)
-                if (at != null) list.scrollToItem(lead + at)
+                if (at != null) list.scrollToItem(lead + at, -topInset)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -250,7 +254,8 @@ fun LibraryAllScreen(kind: LibraryKind, contentPadding: PaddingValues, actions: 
                 )
             }
             item(key = "buttons") {
-                if (pager != null && state != null && !(state.complete && state.size == 0)) {
+                // Nothing to play or jump through while the list is empty or couldn't be read.
+                if (pager != null && state != null && !(state.complete && state.size == 0) && !(state.pages.isEmpty() && state.error != null)) {
                     FlowRow(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -329,12 +334,22 @@ fun LibraryAllScreen(kind: LibraryKind, contentPadding: PaddingValues, actions: 
             }
         }
         // Far down a long list: back to the top in one tap.
+        // Past the buttons, the letters stay to hand too.
         val far by remember(list) { derivedStateOf { list.firstVisibleItemIndex > lead + 30 } }
-        if (far) SmallFloatingActionButton(
-            onClick = { scope.launch { list.scrollToItem(0) } },
-            modifier = Modifier.align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 12.dp).size(56.dp),
-        ) { Icon(Icons.Rounded.KeyboardArrowUp, "Back to the top") }
+        val pastButtons by remember(list) { derivedStateOf { list.firstVisibleItemIndex > lead } }
+        Column(
+            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = contentPadding.calculateBottomPadding() + 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (pastButtons && state?.field != null && !jumping) SmallFloatingActionButton(
+                onClick = { choosingLetter = true },
+                modifier = Modifier.size(56.dp),
+            ) { Icon(Icons.Rounded.SortByAlpha, "Jump to letter") }
+            if (far) SmallFloatingActionButton(
+                onClick = { scope.launch { list.scrollToItem(0) } },
+                modifier = Modifier.size(56.dp),
+            ) { Icon(Icons.Rounded.KeyboardArrowUp, "Back to the top") }
+        }
     }
     DisposableEffect(Unit) { onDispose { focus.clearFocus() } }
 }
@@ -385,7 +400,7 @@ private fun LetterDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
         title = { Text("Jump to letter") },
         text = {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(64.dp),
+                columns = GridCells.Adaptive(52.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.heightIn(max = 420.dp),
@@ -395,9 +410,9 @@ private fun LetterDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                         onClick = { onPick(letter) },
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.aspectRatio(1f).heightIn(min = 56.dp),
+                        modifier = Modifier.heightIn(min = 56.dp),
                     ) {
-                        Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), Alignment.Center) {
                             Text(
                                 letter, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center, maxLines = 1,
