@@ -171,8 +171,25 @@ class MaPlayer(private val role: String, private val label: String) : SendspinSe
             }
             result
         } ?: run { fresh.close(); session = null; throw IOException("Music Assistant didn't list this device as a player") }
+        keepToItsSong(found)
         playerId = found
         return found
+    }
+
+    /**
+     * Turns off the server's Autoplay ("don't stop the music") for this player's queue. It is on by default, and then
+     * the server runs on from the song asked for into one it picked itself: that is heard before the app moves to its
+     * own next song. The app chooses what follows. Speakers keep their setting.
+     */
+    private fun keepToItsSong(id: String) {
+        // The older name of the command: servers before 2.11 know no other, and 2.11 still takes it.
+        runCatching {
+            runBlocking {
+                MusicAssistant.command("player_queues/dont_stop_the_music", buildJsonObject {
+                    put("queue_id", id); put("dont_stop_the_music_enabled", false)
+                })
+            }
+        }.onFailure { Log.w(TAG, "couldn't turn Autoplay off: ${it.message}") }
     }
 
     /** Registers this device in the background, so the first tap on a track doesn't wait for the server to list it. */
