@@ -700,7 +700,6 @@ fun AppRoot(vm: PlayerViewModel) {
                             com.opentune.ui.settings.LinkDeviceScreen(
                                 content,
                                 onBack = { nav.popBackStack() },
-                                onSignIn = { nav.navigate("login") },
                                 onTogether = { nav.navigate("together") },
                                 onRemote = { nav.navigate("tv-remote") },
                             )

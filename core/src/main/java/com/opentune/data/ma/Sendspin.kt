@@ -56,6 +56,7 @@ class SendspinSession(
     fun connect() {
         val ready = CountDownLatch(1)
         var failure: Throwable? = null
+        MusicAssistant.requireSameServer(base)
         val request = Request.Builder().url("$base/sendspin").build()
         socket = Http.client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {

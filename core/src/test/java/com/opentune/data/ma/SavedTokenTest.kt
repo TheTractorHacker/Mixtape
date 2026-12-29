@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class SavedTokenTest {
-    private class Fake(private val id: String, private val accepts: Boolean = true) {
+    private class Fake(var id: String, private val accepts: Boolean = true) {
         /** The Authorization header of every command received. */
         val sent: MutableList<String> = Collections.synchronizedList(mutableListOf())
         private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
@@ -68,6 +68,31 @@ class SavedTokenTest {
         // A token typed in for another server is used as before.
         MusicAssistant.connect(other.url, "its-own").getOrThrow()
         assertEquals(listOf("Bearer its-own"), other.sent.toList())
+    }
+
+    @Test fun anotherMachineAtThePlainHttpAddressGetsNoToken() = runBlocking {
+        MusicAssistant.disconnect()
+        val home = fake("home")
+        MusicAssistant.connect(home.url, "secret").getOrThrow()
+        home.sent.clear()
+        // The phone joins another network, where the same address is someone else.
+        home.id = "stranger"
+        MusicAssistant.reselectSoon()
+        assertTrue(runCatching { MusicAssistant.command("players/all") }.isFailure)
+        assertTrue(runCatching { SendspinSession(home.url, "secret", "id", "name", NoListener).connect() }.isFailure)
+        assertTrue(home.sent.isEmpty())
+        // Home again.
+        home.id = "home"
+        MusicAssistant.command("players/all")
+        assertEquals(listOf("Bearer secret"), home.sent.toList())
+    }
+
+    private object NoListener : SendspinSession.Listener {
+        override fun onStreamStart(codec: String, sampleRate: Int, channels: Int, bitDepth: Int) = Unit
+        override fun onStreamEnd() = Unit
+        override fun onStreamClear() = Unit
+        override fun onAudio(pcm: ByteArray) = Unit
+        override fun onClosed(reason: String) = Unit
     }
 
     @Test fun aSecondAddressForAnotherServerGetsNoToken() = runBlocking {

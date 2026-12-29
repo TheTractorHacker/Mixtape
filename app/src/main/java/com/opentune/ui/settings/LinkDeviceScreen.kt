@@ -1,7 +1,6 @@
 package com.opentune.ui.settings
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,10 +32,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Laptop
 import androidx.compose.material.icons.rounded.Lock
@@ -49,7 +46,6 @@ import com.opentune.ui.theme.Icon
 import androidx.compose.material3.MaterialTheme
 import com.opentune.ui.theme.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +65,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.opentune.data.Pills
-import com.opentune.data.account.AccountStore
 import com.opentune.ui.components.PageHeader
 import com.opentune.ui.components.SheetButton
 import com.opentune.ui.components.SheetTone
@@ -87,32 +82,19 @@ internal enum class LinkTarget(val label: String, val icon: ImageVector) {
 /**
  * Link a device: one place for everything that reaches past this phone.
  * A row of devices at the top picks one; under it, that device's steps in
- * order, each with the button that does it. Signing a TV in, the web player,
+ * order, each with the button that does it. The TV remote, the web player,
  * casting, listening together and the watch app all start from here.
  */
 @Composable
 fun LinkDeviceScreen(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
-    onSignIn: () -> Unit,
     onTogether: () -> Unit,
     onRemote: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var target by rememberSaveable { mutableStateOf(LinkTarget.TV) }
     var casting by remember { mutableStateOf(false) }
-    var scanning by remember { mutableStateOf(false) }
-    // The TV's code read here goes the same way as one scanned with the phone's camera app:
-    // a sign-in code asks to approve, any other Mixtape link opens.
-    if (scanning) com.opentune.ui.account.QrScannerDialog(onDismiss = { scanning = false }) { text ->
-        scanning = false
-        val view = Intent(Intent.ACTION_VIEW, text.toUri())
-        if (!com.opentune.ui.account.PairingLinks.receive(view)) {
-            if (com.opentune.ui.Links.parse(text) != null || text.startsWith("opentune://")) com.opentune.ui.Links.receive(view)
-            else Pills.error("That isn't an Mixtape code", context)
-        }
-    }
-    val signedIn by AccountStore.signedIn.collectAsState()
     if (casting) com.opentune.ui.cast.CastSheet { casting = false }
 
     fun open(url: String) {
@@ -123,17 +105,11 @@ fun LinkDeviceScreen(
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         runCatching { context.startActivity(Intent.createChooser(send, "Send the link")) }
     }
-    fun camera() {
-        // Scanned here, in the app; a phone without a camera can still scan with any other phone's camera app.
-        if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) scanning = true
-        else Pills.error("This device has no camera. Scan the code with the phone's camera app", context)
-    }
-
     LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
         item { PageHeader("Link a device", onBack = onBack) }
         item {
             Text(
-                "Sign in your TV, open Mixtape on a computer, play on a speaker or listen with a friend.",
+                "Control your TV, open Mixtape on a computer, play on a speaker or listen with a friend.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
@@ -152,7 +128,7 @@ fun LinkDeviceScreen(
             ) { shown ->
                 Column(Modifier.padding(top = 20.dp)) {
                     when (shown) {
-                        LinkTarget.TV -> TvSteps(signedIn, onSignIn, ::camera, ::open, ::share, onRemote)
+                        LinkTarget.TV -> TvSteps(onRemote)
                         LinkTarget.COMPUTER -> DeviceCard(
                             "In your browser",
                             "Browse, search and listen on a computer. Your library there stays in that browser.",
@@ -209,41 +185,11 @@ fun LinkDeviceScreen(
     }
 }
 
-/** The steps for a TV: the TV shows a code and this phone signs it in. */
+/** What reaches a TV. */
 @Composable
-private fun TvSteps(
-    signedIn: Boolean,
-    onSignIn: () -> Unit,
-    camera: () -> Unit,
-    open: (String) -> Unit,
-    share: (String) -> Unit,
-    onRemote: () -> Unit,
-) {
+private fun TvSteps(onRemote: () -> Unit) {
     DeviceCard("Remote control", "Use this phone as a trackpad and remote for Mixtape on the TV: a cursor you steer with a finger, or a pad of buttons.", compact = true) {
         Buttons({ SheetButton("Control the TV", onClick = onRemote, icon = Icons.Rounded.Tv, tone = SheetTone.Primary) })
-    }
-    DeviceCard("Android TV", "Sign the TV in with this phone's YouTube Music account. No typing with the remote.") {
-        Step(1, "Install Mixtape for TV", "A separate app made for the remote. Get Mixtape-TV from the latest release.") {
-            Buttons(
-                { SheetButton("Get the app", onClick = { open(RELEASES) }, icon = Icons.Rounded.Download) },
-                { SheetButton("Share", onClick = { share(RELEASES) }, icon = Icons.Rounded.Share) },
-            )
-        }
-        Step(2, "Show the code on the TV", "On the TV, open Settings, then Account, and choose Sign in.")
-        Step(3, "Scan it with this phone", "Scan it right here in Mixtape, or with the phone's own camera app, then approve on this phone.", last = true) {
-            if (signedIn) {
-                Buttons({ SheetButton("Open the camera", onClick = camera, icon = Icons.Rounded.CameraAlt, tone = SheetTone.Primary) })
-            } else {
-                Text(
-                    "Sign in to YouTube Music on this phone first.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
-                Buttons({ SheetButton("Sign in", onClick = onSignIn, tone = SheetTone.Primary) })
-            }
-        }
-        Buttons({ SheetButton("TV information", onClick = { open(com.opentune.data.config.RemoteConfig.current.tv) }, icon = Icons.AutoMirrored.Rounded.OpenInNew) })
-        Note(Icons.Rounded.Lock, "Both on the same Wi-Fi. The code lasts two minutes, and the session goes straight to the TV, encrypted. Each keeps its own library.")
     }
 }
 
@@ -354,5 +300,4 @@ private fun Note(icon: ImageVector, text: String) {
 }
 
 private val WEB_PLAYER get() = com.opentune.data.config.RemoteConfig.current.web
-private const val RELEASES = "https://github.com/justshivv/Opentune/releases/latest"
 private const val SOURCE = "https://github.com/justshivv/Opentune/tree/main/wear"

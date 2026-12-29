@@ -34,15 +34,15 @@ class LinkDeviceScreenTest {
     @Test fun eachDeviceShowsItsSteps() {
         compose.setContent {
             MaterialTheme(darkColorScheme()) {
-                Surface { LinkDeviceScreen(PaddingValues(), onBack = { }, onSignIn = { }, onTogether = { }) }
+                Surface { LinkDeviceScreen(PaddingValues(), onBack = { }, onTogether = { }) }
             }
         }
-        compose.onNodeWithText("Install Mixtape for TV").assertExists()
+        compose.onNodeWithText("Control the TV").assertExists()
         shot("tv")
         compose.onNodeWithText("Computer").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Open the web player").assertExists()
-        compose.onNodeWithText("Install Mixtape for TV").assertDoesNotExist()
+        compose.onNodeWithText("Control the TV").assertDoesNotExist()
         shot("computer")
         compose.onNodeWithText("Speaker").performClick()
         compose.waitForIdle()

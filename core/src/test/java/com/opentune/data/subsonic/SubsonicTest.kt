@@ -31,7 +31,7 @@ class SubsonicTest {
 
     @Test
     fun addressWithoutSchemeTriesHttpsThenHttp() {
-        assertEquals(listOf("https://192.168.1.10:4533", "http://192.168.1.10:4533"), Subsonic.baseUrls(" 192.168.1.10:4533/ "))
+        assertEquals(listOf("https://192.168.1.10:4533"), Subsonic.baseUrls(" 192.168.1.10:4533/ "))
         assertEquals(listOf("http://nas.local:4040"), Subsonic.baseUrls("http://nas.local:4040"))
         assertTrue(Subsonic.baseUrls("  ").isEmpty())
     }

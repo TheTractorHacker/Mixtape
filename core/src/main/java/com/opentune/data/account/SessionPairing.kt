@@ -101,20 +101,3 @@ class PairingReceiver : AutoCloseable {
     }
     override fun close() { server.close(); offer.key.fill(0) }
 }
-
-object PairingSender {
-    fun send(offer: PairingOffer, cookie: String) {
-        require(offer.valid() && AccountStore.hasSession(cookie) && cookie.length <= 32768)
-        val packet = PairingCrypto.seal(offer.key, cookie.toByteArray(UTF_8), "session")
-        Socket().use { socket ->
-            // parse() only permits canonical RFC1918 IPv4 literals, never host names.
-            socket.connect(InetSocketAddress(InetAddress.getByName(offer.host), offer.port), 5000)
-            socket.soTimeout = 5000
-            java.io.DataOutputStream(socket.getOutputStream()).apply { writeInt(packet.size); write(packet); flush() }
-            val input = java.io.DataInputStream(socket.getInputStream())
-            val size = input.readInt(); require(size in 29..256)
-            val reply = ByteArray(size).also(input::readFully)
-            require(String(PairingCrypto.open(offer.key, reply, "ack"), UTF_8) == "signed-in")
-        }
-    }
-}

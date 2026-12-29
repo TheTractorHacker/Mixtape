@@ -234,11 +234,11 @@ object Subsonic {
             .build()
     }
 
-    /** Addresses to try for what was typed: as given, or https then http without a scheme. */
+    /** Addresses to try for what was typed: as given, or https without a scheme. Plain http is typed out. */
     internal fun baseUrls(address: String): List<String> {
         val trimmed = address.trim().trimEnd('/')
         if (trimmed.isEmpty()) return emptyList()
-        val tries = if ("://" in trimmed) listOf(trimmed) else listOf("https://$trimmed", "http://$trimmed")
+        val tries = if ("://" in trimmed) listOf(trimmed) else listOf("https://$trimmed")
         return tries.mapNotNull { it.toHttpUrlOrNull()?.toString()?.trimEnd('/') }
     }
 

@@ -126,7 +126,7 @@ dependencies {
     implementation("io.ktor:ktor-client-core:3.5.2")
     implementation("io.ktor:ktor-client-okhttp:3.5.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-    implementation("org.json:json:20240303")
+    implementation("org.json:json:20260719")
 
     // Windows' own protection for the saved token (DPAPI), and the title bar and materials.
     implementation("net.java.dev.jna:jna:5.17.0")

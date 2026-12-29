@@ -94,6 +94,8 @@ object MusicAssistant {
 
     /** Called when the network changes: re-checks which address answers. */
     fun reselectSoon() {
+        // Another network can have another machine at the same address.
+        forgetCheckedAddresses()
         if (_server.value?.alternate == null) return
         reselectJob?.cancel()
         reselectJob = reselectScope.launch { kotlinx.coroutines.delay(1000); reselect() }
@@ -109,6 +111,32 @@ object MusicAssistant {
             if (!r.isSuccessful) null else json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string()
         }
     }.getOrNull()
+
+    /** How long a plain-http address is taken to still be the server it last proved to be (the desktop hears of no network changes). */
+    private const val CHECKED_MS = 60_000L
+    private val checked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    internal fun forgetCheckedAddresses() = checked.clear()
+
+    /**
+     * Call before the saved token goes to [base]. Over plain http nothing else says who is there: on another network
+     * the same address can be some other machine, so its `/info` must name the saved server first. Https proves itself
+     * with its certificate. `server_id` is no secret, so this stops the token going to a stranger by accident, not to
+     * someone set on getting it.
+     */
+    internal fun requireSameServer(base: String) {
+        val s = _server.value ?: return
+        val id = s.serverId ?: return
+        if ((base != s.url && base != s.alternate) || !base.startsWith("http://")) return
+        val now = System.nanoTime() / 1_000_000
+        if (checked[base]?.let { now - it < CHECKED_MS } == true) return
+        // Failures to connect come through as they are, so the other address is still tried.
+        val found = Http.connectClient.newCall(Request.Builder().url("$base/info").build()).execute().use { r ->
+            runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string() }.getOrNull()
+        }
+        if (found != id) throw IOException("Something other than your server answered at its address, so your sign-in wasn't sent")
+        checked[base] = now
+    }
 
     /** True only if [base] answers and is the very server [serverId] names; an unknown id never matches. */
     private fun answers(base: String, serverId: String?): Boolean = serverId != null && idAt(base) == serverId
@@ -286,6 +314,7 @@ object MusicAssistant {
     }
 
     fun disconnect() {
+        forgetCheckedAddresses()
         store?.put(K_URL, null); store?.put(K_TOKEN, null); store?.put(K_SERVER_ID, null); store?.put(K_ALT, null)
         _server.value = null
     }
@@ -636,6 +665,7 @@ object MusicAssistant {
     private suspend fun call(command: String, args: JsonObject): JsonElement = withContext(Dispatchers.IO) {
         val s = _server.value ?: throw IOException("No Music Assistant server connected")
         try {
+            requireSameServer(s.url)
             call(s.url, s.token, command, args)
         } catch (e: java.net.ConnectException) {
             retryOther(s, command, args, e)
@@ -652,6 +682,7 @@ object MusicAssistant {
         reselect()
         val now = _server.value ?: throw cause
         if (now.url == s.url) throw cause
+        requireSameServer(now.url)
         return call(now.url, now.token, command, args)
     }
 

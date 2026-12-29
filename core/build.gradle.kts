@@ -116,6 +116,8 @@ dependencies {
     api("androidx.media3:media3-exoplayer-hls:1.11.0")
     api("androidx.media3:media3-exoplayer-dash:1.11.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0")
+    // Comes in with coroutines-guava and Media3; older ones have a published advisory.
+    constraints { api("com.google.guava:guava:33.7.2-android") }
 
     // ---- Innertube (YouTube Music) client: Ktor + kotlinx.serialization ----
     api("io.ktor:ktor-client-core:3.5.2")
@@ -133,7 +135,7 @@ dependencies {
     // the current player build's deobfuscation function.
     api(files(newPipeExtractorStripped))
     api("com.github.TeamNewPipe:nanojson:e9d656ddb49a412a5a0a5d5ef20ca7ef09549996")
-    api("org.jsoup:jsoup:1.22.2")
+    api("org.jsoup:jsoup:1.23.2")
     api("com.google.code.findbugs:jsr305:3.0.2")
     api("com.google.protobuf:protobuf-javalite:4.35.0")
     api("org.mozilla:rhino:1.8.1")

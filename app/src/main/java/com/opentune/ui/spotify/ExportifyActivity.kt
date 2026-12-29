@@ -104,7 +104,7 @@ class ExportifyActivity : ComponentActivity() {
             isIndeterminate = true
             visibility = View.GONE
         }
-        web = newWebView()
+        web = newWebView(bridge = true)
         val frame = FrameLayout(this).apply { addView(web) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -145,7 +145,7 @@ class ExportifyActivity : ComponentActivity() {
     }
 
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    private fun newWebView(): WebView = WebView(this).apply {
+    private fun newWebView(bridge: Boolean = false): WebView = WebView(this).apply {
         setBackgroundColor(Color.rgb(0x12, 0x12, 0x12))
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
@@ -157,7 +157,8 @@ class ExportifyActivity : ComponentActivity() {
         settings.userAgentString = settings.userAgentString.replace("; wv", "").replace(Regex("""Version/\d+\.\d+ """), "")
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        addJavascriptInterface(Bridge(), "OpenTuneExport")
+        // Only the page itself hands files over, never a sign-in window it opens.
+        if (bridge) addJavascriptInterface(Bridge(), "OpenTuneExport")
         webViewClient = Client()
         webChromeClient = Chrome()
         setDownloadListener { url, _, disposition, mime, _ ->
@@ -172,7 +173,7 @@ class ExportifyActivity : ComponentActivity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             // Exportify and Spotify's login stay in here; app links (intent://, spotify:) go nowhere.
             val scheme = request.url.scheme
-            return scheme != "https" && scheme != "http"
+            return scheme != "https"
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
@@ -182,7 +183,7 @@ class ExportifyActivity : ComponentActivity() {
 
         override fun onPageFinished(view: WebView, url: String?) {
             progress.visibility = View.GONE
-            if (url?.startsWith(EXPORTIFY) == true) view.evaluateJavascript(CATCH_DOWNLOADS, null)
+            if (isExportify(url)) view.evaluateJavascript(CATCH_DOWNLOADS, null)
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -231,7 +232,8 @@ class ExportifyActivity : ComponentActivity() {
     private inner class Bridge {
         @JavascriptInterface
         fun receive(fileName: String, dataUrl: String) {
-            runOnUiThread { caught(fileName, dataUrl) }
+            // The object is visible to whatever page is loaded: only Exportify's own is listened to.
+            runOnUiThread { if (isExportify(web.url)) caught(fileName, dataUrl) }
         }
     }
 
@@ -258,6 +260,9 @@ class ExportifyActivity : ComponentActivity() {
     companion object {
         private const val TAG = "Exportify"
         const val EXPORTIFY = "https://exportify.app"
+
+        internal fun isExportify(url: String?): Boolean =
+            url?.toUri()?.let { it.scheme == "https" && it.host == "exportify.app" } == true
 
         private fun quote(s: String) = "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
