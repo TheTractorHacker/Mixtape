@@ -136,7 +136,8 @@ object MusicAssistant {
         val id = s.serverId ?: throw IOException("Can't confirm this is your server: sign in again")
         val now = System.nanoTime() / 1_000_000
         if (!fresh && checked[base]?.let { now - it < CHECKED_MS } == true) return
-        val round = synchronized(checked) { checkRound }
+        // An earlier pass no longer counts, however this check ends; nor does one still under way elsewhere.
+        val round = synchronized(checked) { checked.remove(base); ++checkRound }
         // Failures to connect come through as they are, so the other address is still tried.
         val found = Http.connectClient.newCall(Request.Builder().url("$base/info").build()).execute().use { r ->
             runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string() }.getOrNull()

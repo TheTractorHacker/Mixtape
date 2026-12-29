@@ -87,6 +87,9 @@ class SavedTokenTest {
         home.sent.clear()
         home.id = "stranger"
         assertTrue(runCatching { MusicAssistant.requireSameServer(home.url, fresh = true) }.isFailure)
+        // The earlier pass is forgotten with it: an ordinary command sends nothing either.
+        assertTrue(runCatching { MusicAssistant.command("players/all") }.isFailure)
+        assertTrue(home.sent.isEmpty())
         // Home again.
         home.id = "home"
         MusicAssistant.command("players/all")
