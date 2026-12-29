@@ -97,7 +97,7 @@ object MaEvents {
 
     /** One connection, until it drops (or the caller is cancelled). True when it got as far as being signed in. */
     private suspend fun listen(base: String, token: String): Boolean {
-        if (runCatching { MusicAssistant.requireSameServer(base) }.isFailure) return false
+        if (runCatching { MusicAssistant.requireSameServer(base, fresh = true) }.isFailure) return false
         val done = CompletableDeferred<Unit>()
         var signedIn = false
         val client = Http.client.newBuilder().pingInterval(30, TimeUnit.SECONDS).build()

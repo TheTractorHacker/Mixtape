@@ -81,6 +81,12 @@ class SavedTokenTest {
         assertTrue(runCatching { MusicAssistant.command("players/all") }.isFailure)
         assertTrue(runCatching { SendspinSession(home.url, "secret", "id", "name", NoListener).connect() }.isFailure)
         assertTrue(home.sent.isEmpty())
+        // A socket asks again even straight after a check passed.
+        home.id = "home"
+        MusicAssistant.command("players/all")
+        home.sent.clear()
+        home.id = "stranger"
+        assertTrue(runCatching { MusicAssistant.requireSameServer(home.url, fresh = true) }.isFailure)
         // Home again.
         home.id = "home"
         MusicAssistant.command("players/all")

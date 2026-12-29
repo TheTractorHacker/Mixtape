@@ -116,26 +116,33 @@ object MusicAssistant {
     private const val CHECKED_MS = 60_000L
     private val checked = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    internal fun forgetCheckedAddresses() = checked.clear()
+    /** Counts the times the results were dropped, so a check that was under way across a network change isn't kept. */
+    private var checkRound = 0
+
+    internal fun forgetCheckedAddresses() = synchronized(checked) { checkRound++; checked.clear() }
 
     /**
      * Call before the saved token goes to [base]. Over plain http nothing else says who is there: on another network
      * the same address can be some other machine, so its `/info` must name the saved server first. Https proves itself
      * with its certificate. `server_id` is no secret, so this stops the token going to a stranger by accident, not to
      * someone set on getting it.
+     *
+     * [fresh] asks again even if it was checked a moment ago: for a new socket, which is rare enough to afford it.
      */
-    internal fun requireSameServer(base: String) {
+    internal fun requireSameServer(base: String, fresh: Boolean = false) {
         val s = _server.value ?: return
-        val id = s.serverId ?: return
         if ((base != s.url && base != s.alternate) || !base.startsWith("http://")) return
+        // Nothing saved to compare with (a sign-in from a very old version): nothing is sent.
+        val id = s.serverId ?: throw IOException("Can't confirm this is your server: sign in again")
         val now = System.nanoTime() / 1_000_000
-        if (checked[base]?.let { now - it < CHECKED_MS } == true) return
+        if (!fresh && checked[base]?.let { now - it < CHECKED_MS } == true) return
+        val round = synchronized(checked) { checkRound }
         // Failures to connect come through as they are, so the other address is still tried.
         val found = Http.connectClient.newCall(Request.Builder().url("$base/info").build()).execute().use { r ->
             runCatching { json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["server_id"].string() }.getOrNull()
         }
         if (found != id) throw IOException("Something other than your server answered at its address, so your sign-in wasn't sent")
-        checked[base] = now
+        synchronized(checked) { if (round == checkRound) checked[base] = now }
     }
 
     /** True only if [base] answers and is the very server [serverId] names; an unknown id never matches. */
