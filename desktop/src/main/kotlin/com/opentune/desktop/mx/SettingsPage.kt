@@ -156,6 +156,13 @@ private fun Server() {
 private fun About() {
     Heading("About")
     Label("Mixtape ${com.opentune.core.BuildConfig.VERSION_NAME}")
+    var copied by remember { mutableStateOf(false) }
+    Text("Heard a skip? Copy the log right after, and paste it where you report it.", fontSize = 14.sp, color = dim)
+    Pill(if (copied) "Log copied" else "Copy log", copied) {
+        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+            java.awt.datatransfer.StringSelection("Mixtape ${com.opentune.core.BuildConfig.VERSION_NAME} (Windows)\n" + com.opentune.data.AppLog.snapshot().joinToString("\n")), null)
+        copied = true
+    }
     Text("A music player for your own Music Assistant server, on Windows and Android. Same version on both.", fontSize = 14.sp, color = dim)
     Label("Credits")
     Text("Built on OpenTune by justshivv and its contributors, with Music Assistant and its Sendspin protocol doing the playing. Licensed under the GNU GPL v3.", fontSize = 14.sp, color = dim)

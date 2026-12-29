@@ -10,19 +10,21 @@ import android.os.Bundle
  */
 object AppForeground : Application.ActivityLifecycleCallbacks {
     private var started = 0
-    @Volatile var visible = false
-        private set
+    private val _visibility = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** [visible], to watch. */
+    val visibility: kotlinx.coroutines.flow.StateFlow<Boolean> = _visibility
+    val visible get() = _visibility.value
     @Volatile var onForeground: (() -> Unit)? = null
 
     fun register(app: Application) { app.registerActivityLifecycleCallbacks(this) }
 
     override fun onActivityStarted(activity: Activity) {
-        if (started++ == 0) { visible = true; runCatching { onForeground?.invoke() } }
+        if (started++ == 0) { _visibility.value = true; runCatching { onForeground?.invoke() } }
     }
 
     override fun onActivityStopped(activity: Activity) {
         started = (started - 1).coerceAtLeast(0)
-        if (started == 0) visible = false
+        if (started == 0) _visibility.value = false
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}

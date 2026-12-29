@@ -138,6 +138,9 @@ class Player(
 
     private fun current(gen: Int) = gen == generation
 
+    /** Kept for "Copy log" in Settings, so a skip can be explained afterwards. */
+    private fun log(message: String) = com.opentune.data.AppLog.add('I', "Player", message)
+
     /** Changes the state if [gen] is still the one playing. */
     private inline fun setIf(gen: Int, change: (State) -> State) = synchronized(lock) {
         if (current(gen)) _state.value = change(_state.value)
@@ -194,6 +197,7 @@ class Player(
 
     fun next() { synchronized(lock) {
         val s = _state.value
+        log("next asked at ${s.positionMs / 1000}s")
         when {
             s.index + 1 < s.queue.size -> { _state.value = s.copy(index = s.index + 1); start(0) }
             s.repeat == Repeat.ALL && s.queue.isNotEmpty() -> { _state.value = s.copy(index = 0); start(0) }
@@ -275,6 +279,7 @@ class Player(
     private fun start(fromMs: Long, resumes: Int = 0) {
         val song = _state.value.current ?: return
         val mine = ++generation
+        log("start \"${song.title}\" from ${fromMs / 1000}s" + if (resumes > 0) " (again, $resumes)" else "")
         paused = false; armed = false
         sink?.close(); sink = null
         _state.value = _state.value.copy(playing = true, loading = true, error = null, positionMs = fromMs)
@@ -314,7 +319,7 @@ class Player(
                 if (n < 0) { endedEarly = duration > 0 && got < limit - RESUME_IF_SHORT_BY_BYTES; break }
                 var from = 0
                 if (skip > 0) { val d = minOf(skip, n); skip -= d; from = d; if (from == n) continue }
-                if (got >= limit) { source.stop { current(gen) }; break }
+                if (got >= limit) { log("\"${song.title}\": the server sent past its ${duration / 1000}s, stopping it there"); source.stop { current(gen) }; break }
                 val usable = n - from
                 val whole = minOf(usable.toLong(), limit - got).toInt() and 3.inv()
                 got += usable
@@ -339,6 +344,7 @@ class Player(
                 }
             }
             if (!current(gen)) return
+            log("\"${song.title}\": the stream ended at ${(fromMs + got * 1000 / BYTES_PER_SECOND) / 1000}s of ${duration / 1000}s")
             if (endedEarly && resumes < MAX_RESUMES) {
                 // The stream stopped well short of the song's end (a drop, or the server went on to another track):
                 // the song carries on from where it got to rather than ending there.
@@ -354,6 +360,7 @@ class Player(
             if (!current(gen) || e is com.opentune.data.ma.MaPlayer.Superseded) return
             // Starting again near the end of a song whose stated length runs past its audio: it's over, go on.
             if (resumes > 0 && e is com.opentune.data.ma.MaPlayer.TrackProblem) { finished(song, System.currentTimeMillis(), duration, gen); return }
+            log("\"${song.title}\" failed: ${e.javaClass.simpleName}: ${e.message}")
             synchronized(lock) {
                 if (current(gen)) {
                     // Play tries the song again from where it stopped.

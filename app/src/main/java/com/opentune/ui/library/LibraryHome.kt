@@ -227,7 +227,8 @@ private fun rememberPlaylistRows(nav: LibraryNav): List<LibraryPlaylistRow> {
     val rows = mutableListOf<LibraryPlaylistRow>()
     // The playlists on the Music Assistant server.
     val maServer by com.opentune.data.ma.MusicAssistant.server.collectAsState()
-    val maPlaylists by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.ShelfItem>(), maServer) {
+    val libraryRevision by com.opentune.data.ma.MaEvents.library.collectAsState()
+    val maPlaylists by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.ShelfItem>(), maServer, libraryRevision) {
         value = if (maServer == null) emptyList() else runCatching { MusicRepository.libraryPlaylists() }.getOrDefault(emptyList())
     }
     for (p in maPlaylists) {
@@ -439,7 +440,8 @@ fun LibraryScreen(contentPadding: PaddingValues, actions: SongActions, nav: Libr
 @Composable
 private fun MaShelf(title: String, seeAll: String, onSeeAll: () -> Unit, nav: LibraryNav, load: suspend () -> List<com.opentune.data.model.BrowseItem>) {
     val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
-    val shelf by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.BrowseItem>(), server) {
+    val libraryRevision by com.opentune.data.ma.MaEvents.library.collectAsState()
+    val shelf by androidx.compose.runtime.produceState(emptyList<com.opentune.data.model.BrowseItem>(), server, libraryRevision) {
         value = if (server == null) emptyList() else runCatching { load() }.getOrDefault(emptyList())
     }
     if (shelf.isEmpty()) return
@@ -469,7 +471,8 @@ private fun MaShelf(title: String, seeAll: String, onSeeAll: () -> Unit, nav: Li
 @Composable
 private fun YourMusic(nav: LibraryNav) {
     val server by com.opentune.data.ma.MusicAssistant.server.collectAsState()
-    val counts by androidx.compose.runtime.produceState(emptyMap<com.opentune.data.ma.MusicAssistant.LibraryKind, Int>(), server) {
+    val libraryRevision by com.opentune.data.ma.MaEvents.library.collectAsState()
+    val counts by androidx.compose.runtime.produceState(emptyMap<com.opentune.data.ma.MusicAssistant.LibraryKind, Int>(), server, libraryRevision) {
         if (server == null) return@produceState
         val found = mutableMapOf<com.opentune.data.ma.MusicAssistant.LibraryKind, Int>()
         for (kind in com.opentune.data.ma.MusicAssistant.LibraryKind.entries) {

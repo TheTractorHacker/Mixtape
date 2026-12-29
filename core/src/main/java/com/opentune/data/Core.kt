@@ -78,6 +78,18 @@ object Core {
             com.opentune.data.history.HistorySync.syncIfStale()
             com.opentune.data.ma.MaRemote.wake()
         }
+        // The server tells the app what changed, while it's on screen or controlling a speaker.
+        com.opentune.data.ma.MaEvents.onSpeaker = com.opentune.data.ma.MaRemote::serverChanged
+        com.opentune.data.ma.MaEvents.onFavorite = { com.opentune.data.library.MaLikes.sync() }
+        com.opentune.data.ma.MaEvents.onPlay = { com.opentune.data.history.HistorySync.syncIfStale() }
+        com.opentune.data.ma.MaEvents.onLive = {
+            com.opentune.data.ma.MaRemote.wake()
+            com.opentune.data.library.MaLikes.sync()
+            com.opentune.data.history.HistorySync.syncIfStale()
+        }
+        com.opentune.data.ma.MaEvents.start(
+            kotlinx.coroutines.flow.combine(com.opentune.playback.AppForeground.visibility, com.opentune.data.ma.MaRemote.now) { visible, speaker -> visible || speaker != null }
+        )
         com.opentune.data.ma.MaPlayback.warmUp()
         com.opentune.data.library.MaLikes.sync()
         ListenBrainz.init(app)

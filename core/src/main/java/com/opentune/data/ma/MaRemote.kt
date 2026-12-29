@@ -99,6 +99,17 @@ object MaRemote {
     /** Asks the speaker for its state at once, e.g. when the app comes back on screen. */
     fun wake() { wake.trySend(Unit) }
 
+    /**
+     * The server says the player [id] changed, or (with [seconds]) that its queue is now that far into the song. The
+     * position alone is only worth a read when it isn't where this phone expects: someone sought elsewhere.
+     */
+    fun serverChanged(id: String, seconds: Double?) {
+        val n = _now.value ?: return
+        if (id != n.target && id !in n.others) return
+        if (seconds != null && kotlin.math.abs((positionNow() ?: 0L) - (seconds * 1000).toLong()) < 2_500) return
+        wake()
+    }
+
     /** Reads the speaker's state now, rather than at the next poll. */
     suspend fun refreshNow() { val n = _now.value ?: return; refresh(n.target, n.name) }
 
@@ -118,7 +129,9 @@ object MaRemote {
         job = scope.launch {
             while (isActive) {
                 runCatching { refresh(leaderId, name) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; Log.w(TAG, "refresh failed: ${it.message}") }
-                withTimeoutOrNull(pollInterval(_now.value?.playing == true, foreground())) { wake.receive() }
+                withTimeoutOrNull(pollInterval(_now.value?.playing == true, foreground(), MaEvents.live)) { wake.receive() }
+                // Changes come in bursts (a new song is several events): one read covers them.
+                delay(200)
             }
         }
     }
@@ -130,7 +143,9 @@ object MaRemote {
     }
 
     /** How long to wait before reading the speaker again. */
-    internal fun pollInterval(playing: Boolean, onScreen: Boolean): Long = when {
+    internal fun pollInterval(playing: Boolean, onScreen: Boolean, live: Boolean = false): Long = when {
+        // The server says when something changes: asking is only a safety net.
+        live -> if (playing && onScreen) SLOW_POLL_MS else IDLE_POLL_MS * 3
         playing && onScreen -> POLL_MS
         playing || onScreen -> SLOW_POLL_MS
         else -> IDLE_POLL_MS

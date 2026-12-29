@@ -59,7 +59,13 @@ fun SpeakersSheet(
     var busy by remember { mutableStateOf(false) }
     val picked = remember { mutableStateListOf<String>() }
     LaunchedEffect(Unit) {
-        speakers = runCatching { MaSpeakers.list() }.onFailure { error = it.message ?: "Couldn't reach Music Assistant" }.getOrDefault(emptyList())
+        // Read again as players come, go or change (the first value is the one that reads at once).
+        com.opentune.data.ma.MaEvents.players.collect {
+            runCatching { MaSpeakers.list() }
+                .onSuccess { speakers = it; error = null }
+                .onFailure { if (speakers == null) { error = it.message ?: "Couldn't reach Music Assistant"; speakers = emptyList() } }
+            kotlinx.coroutines.delay(1_000)
+        }
     }
     val sendable = songs.drop(startIndex).any { it.videoId.startsWith("ma:") }
     FloatingCard(onDismiss = onDismiss, title = "Play on speakers", icon = Icons.Rounded.SpeakerGroup) {
